@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "settings": { "workingWidth": 160, "workingHeight": 120 },
+  "blocks": [
+    { "id": "webcam1", "type": "webcam", "label": "webcam1" },
+    { "id": "mouse1", "type": "mouse", "label": "mouse1" },
+    { "id": "axis1", "type": "axis", "label": "axis1", "settings": { "invert": false } },
+    { "id": "pixelate1", "type": "pixelate", "label": "pixelate1" },
+    { "id": "results", "type": "results", "label": "results" }
+  ],
+  "cables": [
+    {
+      "from": { "block": "webcam1", "port": "image" },
+      "to": { "block": "pixelate1", "port": "image" }
+    },
+    { "from": { "block": "mouse1", "port": "x" }, "to": { "block": "axis1", "port": "in" } },
+    { "from": { "block": "axis1", "port": "out" }, "to": { "block": "pixelate1", "port": "size" } },
+    {
+      "from": { "block": "pixelate1", "port": "image" },
+      "to": { "block": "results", "port": "image" }
+    }
+  ]
+}

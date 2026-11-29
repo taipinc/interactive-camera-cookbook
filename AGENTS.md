@@ -67,11 +67,16 @@ refine it):
 ```
 src/
   blocks/        one file per block type: feeds/, inputs/, axis/, modifiers/, results/
-  pixels/        shared student-style pixel functions (one per pixel modifier)
-  engine/        preview engine: frame loop, per-instance state, lifecycle
-  codegen/       sketch generator + line-to-block records
+                 + types.ts (definition format) and registry.ts (all types)
+  pixels/        pixel functions, one plain .js file each (copied into sketches)
+  shaders/       p5.strands filter callbacks, one plain .js file each (copied into sketches)
+  engine/        runtime.ts (frame order, lifecycle; no p5), engine.ts (p5 wiring),
+                 compile.ts (runs pixel sources), strands.ts + p5.ts (p5 workarounds)
+  codegen/       sketch generator + line-to-block records (stage 2)
   graph/         graph model, JSON schema + version, validation, upgrades
-  ui/            React board, columns, properties panel, cables, code panel
+  recipes/       recipe graphs as JSON
+  ui/            React board, columns, properties panel, cables, code panel (stage 3+)
+  debug/         temporary stage 1 debug page (debug.html), removed in stage 3
 ```
 
 ### 2. Shared pixel functions in student-level style
@@ -89,35 +94,49 @@ and the generator copies its **source text** into the sketch. So these functions
   text clean and readable: it is shown to students.
 - have a one-line plain-English comment above them (it is copied too).
 
-Keep the source text unchanged by the build (don't rely on transpiled `fn.toString()` output, which
-minifiers rewrite). Stage 2 picks the mechanism, for example storing the source as a string or
-importing it with `?raw`.
+The source text must survive the build unchanged, so never use `fn.toString()` (minifiers rewrite
+it). Mechanism: each function is its own plain `.js` file in `src/pixels/` (or `src/shaders/`),
+imported into its definition with Vite's `?raw` suffix. The engine compiles that same text
+(`src/engine/compile.ts`, which passes in the p5 helpers listed in `PIXEL_HELPERS`), and the
+generator copies it. ESLint enforces the style on these folders: one function declaration per
+file, no arrow functions, classes, imports or exports, and only the listed p5 names. To allow a
+new p5 helper, add it to both `PIXEL_HELPERS` and the ESLint globals.
 
-### 2b. Two kinds of Modifier: pixel and strands
+### 2b. Pixels or Shader: one block, two implementations
 
-Each Modifier type declares its kind:
+A Modifier type provides **one or both** implementations of the same effect:
 
-- **pixel** (default): a shared pixel function (rule 2), CPU.
-- **strands**: a p5.strands filter callback for `buildFilterShader`, GPU. Same Modifier contract
-  (one image in, one image out, same size, declared parameters). The callback is written once, in
-  the block's definition file, as a plain named function in the same readable style. The only
-  arrow function allowed is the `uniformFloat(() => value)` form strands needs. The engine builds
-  and applies it; the generator copies its source text. Same source-text rule as pixel functions.
+- **Pixels**: a shared pixel function (rule 2), CPU. The main teaching path.
+- **Shader**: a p5.strands filter callback for `buildFilterShader`, GPU. Same Modifier contract
+  (one image in, one image out, same size, the same declared parameters). The callback is a plain
+  named function with no parameters and no arrow functions, in its own file in `src/shaders/`.
+  Each parameter is read as `let <param id> = uniformFloat();` (the variable name becomes the
+  uniform name), and each block sets its values with `shader.setUniform('<param id>', value)`
+  before `filter()`. So one shader per type serves every block, like one pixel function. The
+  engine builds and applies it; the generator copies its source text. A unit test checks every
+  parameter has its `uniformFloat()` line.
+
+Each effect is **one block type**, never an "X" and an "X (shader)" pair. When a type provides
+both, each block instance has a `runOn: 'pixels' | 'shader'` setting, default `'pixels'`.
+Switching keeps the block, its parameters and its cables; only the implementation changes (in
+the engine without restarting anything, and in the generated code). A type with one
+implementation has no switch. The generator writes only the selected implementation.
 
 Mixed chains are allowed. Move the image between CPU (`p5.Image` + `pixels`) and GPU (WebGL
 graphics/framebuffer) only at kind boundaries, and the generator emits transfer lines only when
 needed. Shaders are built once (engine: per block type and context; sketch: in `setup()`), never
 per frame. Keep 30 fps with mixed chains.
 
+See `src/shaders/invert.js` for the shape. In a generated sketch the pattern is:
+
 ```js
-// strands callback shape (illustrative)
-function invertShader() {
-  let amount = uniformFloat(() => invert1Amount);
-  filterColor.begin();
-  let c = getTexture(filterColor.canvasContent, filterColor.texCoord);
-  filterColor.set(mix(c, [1 - c.r, 1 - c.g, 1 - c.b, c.a], amount));
-  filterColor.end();
-}
+gpu = createGraphics(W, H, WEBGL); // in setup()
+invertShader = gpu.buildFilterShader(invertFilter); // in setup()
+
+gpu.image(frame, -W / 2, -H / 2); // in draw(): frame to the GPU
+invertShader.setUniform('amount', 1);
+gpu.filter(invertShader);
+frame = gpu.get(); // back to the CPU, only when the next step needs it
 ```
 
 ### 3. Generated code rules (copied from SPEC.md, must all hold)
@@ -126,11 +145,12 @@ function invertShader() {
 - Uses only what students learned: global variables, `setup()`, `draw()`, `createCapture()`,
   `loadPixels()`, `updatePixels()`, `map()`, `constrain()`, `for` loops, `if`, and simple
   functions.
-- Exception for strands: when the graph contains a strands Modifier, the sketch may also use
+- Exception for shaders: when a Modifier runs on Shader, the sketch may also use
   `buildFilterShader`, `filterColor`, `uniformFloat`, `getTexture`, `filter()`, a WebGL graphics
   or framebuffer for the working image, and the strands helpers that block needs. Each strands
-  function gets a short plain-English comment. A graph without strands Modifiers produces
-  CPU-only code with no WebGL.
+  function gets a short plain-English comment. A graph where every Modifier runs on Pixels
+  produces CPU-only code with no WebGL.
+- Only the selected implementation of each Modifier is written (Pixels or Shader), never both.
 - Fixed sections in this order, each with a comment header: settings, FEED, INPUT, AXIS,
   MODIFIERS, RESULTS, then modifier functions (pixel functions and strands callbacks). Each
   strands shader is built once in `setup()` and applied with `filter()` at its place in the chain.
@@ -149,8 +169,10 @@ work in p5.js 2.4.0 (the web editor needs that version selected).
 
 For every recipe and every block, an automated test runs the engine and the generated sketch on
 the same still image and compares the output pixels. A block is not done until its test passes.
-Pixel Modifiers must match exactly. Strands Modifiers are compared in a real browser
-(Playwright, not jsdom) with a small per-channel tolerance for GPU rounding.
+Modifiers running on Pixels must match exactly. Modifiers running on Shader are compared in a
+real browser (Playwright, not jsdom) with a small per-channel tolerance for GPU rounding. A
+Modifier with both implementations is also tested Pixels-vs-Shader on the same image, within
+that tolerance, so the two stay the same algorithm.
 
 ### 5. Edge cases (SPEC: Technical constraints and scope)
 
@@ -158,6 +180,17 @@ Camera denied or missing → clear message + built-in sample image. Unplayable o
 → clear message. Removing a block removes its cables. Loops are refused. A Modifier with no
 input image passes nothing and shows an empty thumbnail. Window resize updates mouse ranges and
 the Axis ranges follow.
+
+## p5.js 2.4.0 quirks (recheck on every p5 upgrade)
+
+- **Strands in instance mode** needs a WEBGL graphics, the private `_runStrandsInGlobalMode`
+  flag, and the `filterColor` hook passed through strands' `scope` argument. All of this is in
+  `src/engine/strands.ts`, and only there. Global-mode sketches need none of it.
+- **`img.copy(capture, ...)` crashes** (`p5.Image.copy` reads the video's internal canvas before
+  it exists). Use `capture.get()` instead. This also applies to generated code.
+- **The ES module build expects a global `p5`** (e.g. `MediaElement.get()`). `src/engine/p5.ts`
+  defines it. The engine imports p5 only through that file.
+- `MediaElement.get()` is missing from p5's TypeScript types (it exists at runtime).
 
 ## Performance
 
@@ -182,7 +215,8 @@ student-written modifiers, accounts, file downloads, editing code to change the 
 ## Working agreements
 
 - Build only what the current stage asks for.
-- Every new block: definition file + pixel function or strands callback (modifiers) + unit tests
-  - consistency test.
-- Which v1 Modifiers are pixel or strands is decided while building (open question in SPEC.md).
+- Every new block needs a definition file, unit tests and a consistency test. Modifiers also need
+  a pixel function, a strands callback, or both.
+- Which v1 Modifiers provide Pixels, Shader or both is decided while building (open question in
+  SPEC.md).
 - Keep `npm run ci` green before calling a stage done.

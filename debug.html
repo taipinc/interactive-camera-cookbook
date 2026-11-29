@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cookbook debug</title>
+  </head>
+  <body>
+    <main class="debug">
+      <section class="debug-card debug-preview">
+        <div id="canvas" data-testid="canvas"></div>
+        <p class="debug-stats" id="stats" data-testid="stats">starting…</p>
+      </section>
+      <section class="debug-card debug-json">
+        <div class="debug-row">
+          <button type="button" data-recipe="basic">Basic</button>
+          <button type="button" data-recipe="basic-invert">Basic + Invert</button>
+        </div>
+        <textarea id="json" data-testid="json" spellcheck="false"></textarea>
+        <p class="debug-status" id="status" data-testid="status"></p>
+      </section>
+    </main>
+    <script type="module" src="/src/debug/debug.ts"></script>
+  </body>
+</html>

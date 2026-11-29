@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "settings": { "workingWidth": 160, "workingHeight": 120 },
+  "blocks": [
+    { "id": "webcam1", "type": "webcam", "label": "webcam1" },
+    { "id": "mouse1", "type": "mouse", "label": "mouse1" },
+    { "id": "axis1", "type": "axis", "label": "axis1", "settings": { "invert": false } },
+    { "id": "axis2", "type": "axis", "label": "axis2", "settings": { "invert": false } },
+    { "id": "pixelate1", "type": "pixelate", "label": "pixelate1" },
+    { "id": "invert1", "type": "invert", "label": "invert1", "settings": { "runOn": "shader" } },
+    { "id": "results", "type": "results", "label": "results" }
+  ],
+  "cables": [
+    {
+      "from": { "block": "webcam1", "port": "image" },
+      "to": { "block": "pixelate1", "port": "image" }
+    },
+    { "from": { "block": "mouse1", "port": "x" }, "to": { "block": "axis1", "port": "in" } },
+    { "from": { "block": "mouse1", "port": "y" }, "to": { "block": "axis2", "port": "in" } },
+    { "from": { "block": "axis1", "port": "out" }, "to": { "block": "pixelate1", "port": "size" } },
+    { "from": { "block": "axis2", "port": "out" }, "to": { "block": "invert1", "port": "amount" } },
+    {
+      "from": { "block": "pixelate1", "port": "image" },
+      "to": { "block": "invert1", "port": "image" }
+    },
+    {
+      "from": { "block": "invert1", "port": "image" },
+      "to": { "block": "results", "port": "image" }
+    }
+  ]
+}

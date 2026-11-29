@@ -42,7 +42,7 @@ Done when:
 ### Stage 3: Board, columns and properties panel
 
 ```text
-Read SPEC.md, sections "Interface" and "Visual design" (including the reference screenshots). Build the board: the four columns (Feed, Input, Axis, Modifiers), the Results node with the large preview, the Add + button and add menu (names and descriptions for now, visual examples come in stage 6), selecting blocks, the properties panel with all settings for the stage 1 blocks, and renaming and removing blocks. Connections are made in the properties panel for now. Replace the debug page.
+Read SPEC.md, sections "Interface" and "Visual design" (including the reference screenshots). Build the board: the four columns (Feed, Input, Axis, Modifiers), the Results node with the large preview, the Add + button and add menu (names and descriptions for now, visual examples come in stage 6), selecting blocks, the properties panel with all settings for the stage 1 blocks (including the Webcam's mirror setting and the Run on: Pixels | Shader switch for Modifiers that have both), and renaming and removing blocks. Connections are made in the properties panel for now. Replace the debug page.
 ```
 
 Done when:
@@ -54,7 +54,7 @@ Done when:
 ### Stage 4: Cables and live thumbnails
 
 ```text
-Read SPEC.md, sections "Interface" and "Components and contracts". Draw cables as an SVG layer: two colors for image and value cables, same thickness, with an animated stream showing direction (with an option to turn the animation off). Allow connecting by dragging from port to port, as well as from the properties panel. Refuse incompatible connections and loops. Add live thumbnails to each block: images for Feeds and Modifiers, a small value readout for Inputs and Axes. Allow reordering Modifiers by dragging.
+Read SPEC.md, sections "Interface" and "Components and contracts". Draw cables as an SVG layer: two colors for image and value cables, same thickness, with an animated stream showing direction (with an option to turn the animation off). Allow connecting by dragging from port to port, as well as from the properties panel. Refuse incompatible connections and loops. Add live thumbnails to each block: images for Feeds and Modifiers, a small value readout for Inputs and Axes. Allow reordering Modifiers by dragging. Keep consecutive Shader Modifiers on the GPU: move the image back to the CPU only where the next step or a thumbnail needs it (thumbnails of Shader Modifiers can be drawn from the GPU).
 ```
 
 Done when:
@@ -62,6 +62,7 @@ Done when:
 - [ ] Cables stay attached when columns scroll or the window resizes
 - [ ] Thumbnails update live without dropping the preview below 30 fps
 - [ ] Dragging an image cable onto a value port is refused with a visible hint
+- [ ] Two or more Shader Modifiers in a row run faster than the same chain on Pixels
 
 ### Stage 5: Code panel
 

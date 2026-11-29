@@ -48,7 +48,7 @@ The screen is a multi-column board with a properties panel on the right and a co
 
 **Blocks.** Each block shows its name, its ports, and a small live thumbnail. For Feeds and Modifiers the thumbnail is the image it outputs. For Inputs and Axes it is a small live readout of the value (a moving bar or dot). Clicking a block selects it and opens its properties.
 
-**Properties panel.** Shows the selected block's settings. For an Axis, this includes which Input value it reads, its shaping options, and which Modifier parameters it connects to. For a Modifier, it lists each parameter with a manual slider and its connected Axis, if any. Blocks can be renamed and removed here.
+**Properties panel.** Shows the selected block's settings. For an Axis, this includes which Input value it reads, its shaping options, and which Modifier parameters it connects to. For a Modifier, it lists each parameter with a manual slider and its connected Axis, if any, and the Run on: Pixels | Shader switch when the Modifier provides both. Blocks can be renamed and removed here.
 
 **Cables.** Drawn between columns as curves. Two colors, one for image and one for value cables, same thickness, with an optional animated stream showing direction. Cables can be created by dragging from port to port, or by choosing connections in the properties panel. Both must work.
 
@@ -88,18 +88,21 @@ The Cookbook has two outputs from one graph: a preview engine that runs the grap
 
 **Shared pixel functions.** A modifier's core pixel function is written once, in student-level style (plain loops over `pixels`, no classes or arrow functions). The engine calls it, and the generator copies its source text into the sketch. This makes the preview and the exported code behave the same.
 
-**Two kinds of Modifier.** Each Modifier type declares its kind:
+**Pixels or Shader: two ways to run a Modifier.** A Modifier type provides one or both implementations of the same effect:
 
-- **Pixel** (the default): a shared pixel function as above, running on the CPU.
-- **Strands**: a p5.strands filter callback (`buildFilterShader`) running on the GPU. It follows the same Modifier contract (one image in, one image out at the same size, declared parameters), and its callback is written once in the block's file, in the same plain style (a named function, no classes or arrow functions apart from the `uniformFloat(() => value)` form strands requires). The engine builds and applies it, and the generator copies its source text into the sketch.
+- **Pixels**: a shared pixel function as above, running on the CPU. This is what the course mainly teaches: it shows what an image algorithm actually does.
+- **Shader**: a p5.strands filter callback (`buildFilterShader`) running on the GPU. Faster, more abstract, and better practice. It follows the same Modifier contract (one image in, one image out at the same size, the same declared parameters), and its callback is written once, in the same plain style as pixel functions (a named function, no classes or arrow functions). Each parameter is read inside the callback with `let <parameter> = uniformFloat();`, and each block sets its own values with `setUniform()` before `filter()`, so one shader serves every block of that type, just as one pixel function does. The engine builds and applies it, and the generator copies its source text into the sketch.
 
-A chain can mix both kinds. The image is moved between the CPU and the GPU only where the chain needs it, and the generator writes those transfer lines only when needed. The 30 fps target applies to mixed chains too.
+Each effect is **one block type** (one Invert, one Pixelate), never two. When a type provides both implementations, each block instance has a **Run on: Pixels | Shader** setting, defaulting to Pixels. Switching it keeps the block, its parameters and its cables, so students can compare the two in one click: the preview, the frame rate and the generated code all change, and nothing else does. A type that provides only one implementation shows no switch.
+
+A chain can mix both. The image is moved between the CPU and the GPU only where the chain needs it, and the generator writes those transfer lines only when needed. The 30 fps target applies to mixed chains too.
 
 **Generated code rules.**
 
 - Runs unchanged when pasted into the p5.js web editor, with no extra files or libraries in v1.
 - Uses only what students learned: global variables, `setup()`, `draw()`, `createCapture()`, `loadPixels()`, `updatePixels()`, `map()`, `constrain()`, `for` loops, `if`, and simple functions.
-- Exception for strands: when the graph contains a strands Modifier, the sketch may also use `buildFilterShader`, `filterColor`, `uniformFloat`, `getTexture`, `filter()`, a WebGL graphics or framebuffer for the working image, and the strands helpers that block needs. Each strands function gets a short plain-English comment explaining it. A graph without strands Modifiers produces CPU-only code with no WebGL.
+- Exception for shaders: when a Modifier runs on Shader, the sketch may also use `buildFilterShader`, `filterColor`, `uniformFloat`, `setUniform()`, `getTexture`, `filter()`, a WebGL graphics or framebuffer for the working image, and the strands helpers that block needs. Each strands function gets a short plain-English comment explaining it. A graph where every Modifier runs on Pixels produces CPU-only code with no WebGL.
+- Only the selected implementation of each Modifier is written (Pixels or Shader), never both.
 - Fixed sections in this order, each with a comment header: settings, FEED, INPUT, AXIS, MODIFIERS, RESULTS, then modifier functions (pixel functions and strands callbacks). Each strands shader is built once in `setup()` and applied with `filter()` at its place in the chain.
 - Every block gets a readable, unique name taken from its label in the Cookbook, such as `webcam1` or `pixelate1`, so students can find it.
 - Each block's code starts with a one-line comment saying what it does in plain English.
@@ -123,7 +126,6 @@ function setup() {
   webcam1 = createCapture(VIDEO);
   webcam1.size(W, H);
   webcam1.hide();
-  frame = createImage(W, H);
 }
 
 function draw() {
@@ -133,8 +135,8 @@ function draw() {
   // AXIS: axis1, mouse1 x turned into a number from 0 to 1
   let axis1 = constrain(map(mouse1X, 0, width, 0, 1), 0, 1);
 
-  // FEED: copy the camera into the frame
-  frame.copy(webcam1, 0, 0, W, H, 0, 0, W, H);
+  // FEED: take this frame's picture from the camera
+  frame = webcam1.get();
 
   // MODIFIER: pixelate1, block size from 1 to 20, controlled by axis1
   pixelate(frame, floor(map(axis1, 0, 1, 1, 20)));
@@ -163,11 +165,11 @@ function pixelate(img, size) {
 }
 ```
 
-**Consistency check.** For every recipe, an automated test runs the generated sketch and the engine on the same still image and compares the output pixels. Pixel Modifiers must match exactly. Strands Modifiers are compared in a real browser (not a simulated DOM), with a small per-channel tolerance for GPU rounding.
+**Consistency check.** For every recipe, an automated test runs the generated sketch and the engine on the same still image and compares the output pixels. Modifiers running on Pixels must match exactly. Modifiers running on Shader are compared in a real browser (not a simulated DOM), with a small per-channel tolerance for GPU rounding. For a Modifier that provides both implementations, the test also compares Pixels against Shader on the same image, within the same tolerance, so both stay the same algorithm.
 
 ## Version 1.0 blocks and recipes
 
-Version 1.0 covers the basics: three Feeds, five Inputs, one Axis type with shaping options, and a starting set of Modifiers in a single linear chain. The Modifier list below is a starting proposal; its final contents and categories, and which Modifiers are pixel or strands, will be decided while building.
+Version 1.0 covers the basics: three Feeds, five Inputs, one Axis type with shaping options, and a starting set of Modifiers in a single linear chain. The Modifier list below is a starting proposal; its final contents and categories, and which Modifiers provide Pixels, Shader or both, will be decided while building.
 
 **Feeds**
 
@@ -260,6 +262,6 @@ The Cookbook is a static web app with one small serverless function for saves. E
 **Open questions**
 
 - ~~Which p5.js version does the course teach?~~ Decided: the latest p5.js, pinned at 2.4.0 (Nov 2026). p5.strands may be used later for some effects.
-- Final list and categories of Modifiers (including which are pixel or strands), and the example recipes.
+- Final list and categories of Modifiers (including which provide Pixels, Shader or both), and the example recipes.
 - Where the code panel sits: beside the properties panel, below the board, or as a tab.
 - Domain name for hosting and save links.

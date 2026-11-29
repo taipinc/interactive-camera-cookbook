@@ -1,0 +1,137 @@
+// The block definition format. Each block type is defined once, in one file, holding its ports,
+// parameters, engine behavior and (from stage 2) its code template. See AGENTS.md rule 1.
+import type p5 from 'p5';
+import type { BlockInstance, ComponentType } from '../graph/types.ts';
+
+export type CableKind = 'image' | 'value';
+
+/**
+ * Value cables carry either a raw Input value (`raw`, e.g. mouse x from 0 to width) or a shaped
+ * value from 0 to 1 (`unit`, from an Axis). Input → Axis uses raw; Axis → parameter uses unit.
+ */
+export type Signal = 'raw' | 'unit';
+
+export interface PortDef {
+  id: string;
+  cable: CableKind;
+  signal?: Signal; // value ports only
+}
+
+export interface ParamDef {
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  default: number;
+  /** Round down to a whole number (like `floor(map(...))` in the generated code). */
+  integer?: boolean;
+}
+
+export interface ValueRange {
+  min: number;
+  max: number;
+}
+
+export type EngineImage = p5.Image;
+
+/** What the engine gives each block at run time. */
+export interface EngineContext {
+  p: p5;
+  width: number; // working width
+  height: number; // working height
+  createImage(): EngineImage;
+}
+
+interface BaseDefinition {
+  type: string;
+  component: ComponentType;
+  name: string;
+  description: string;
+  inputs: PortDef[];
+  outputs: PortDef[];
+}
+
+export interface FeedDefinition<S = unknown> extends BaseDefinition {
+  component: 'feed';
+  setup(ctx: EngineContext, block: BlockInstance): S;
+  /** Returns this frame's image at working size, or null when there is none yet. */
+  update(ctx: EngineContext, state: S, block: BlockInstance): EngineImage | null;
+  teardown?(state: S): void;
+}
+
+export interface InputDefinition<S = unknown> extends BaseDefinition {
+  component: 'input';
+  setup(ctx: EngineContext, block: BlockInstance): S;
+  /** Current raw value of each output port. */
+  update(ctx: EngineContext, state: S, block: BlockInstance): Record<string, number>;
+  /** Declared range of each output port (may depend on the canvas size). */
+  ranges(ctx: EngineContext, block: BlockInstance): Record<string, ValueRange>;
+  teardown?(state: S): void;
+}
+
+export interface AxisDefinition<S = unknown> extends BaseDefinition {
+  component: 'axis';
+  setup(ctx: EngineContext, block: BlockInstance): S;
+  /** Turns one raw value into a value from 0 to 1. `raw` is undefined when nothing is connected. */
+  compute(
+    state: S,
+    block: BlockInstance,
+    raw: number | undefined,
+    sourceRange: ValueRange | undefined,
+  ): number;
+  teardown?(state: S): void;
+}
+
+/** Source text of a student-facing function, copied as-is into the generated sketch. */
+export interface SourceFunction {
+  functionName: string;
+  source: string;
+}
+
+export type RunOn = 'pixels' | 'shader';
+
+export interface ModifierDefinition extends BaseDefinition {
+  component: 'modifier';
+  params: ParamDef[];
+  /** One or both implementations of the same effect (SPEC: Pixels or Shader). */
+  implementations: {
+    /** Pixel function: `functionName(img, ...params in declared order)`. */
+    pixels?: SourceFunction;
+    /** p5.strands filter callback. Reads each parameter with `let <param id> = uniformFloat();`. */
+    shader?: SourceFunction;
+  };
+}
+
+export interface ResultsDefinition extends BaseDefinition {
+  component: 'results';
+  draw(ctx: EngineContext, image: EngineImage | null): void;
+}
+
+// Each definition chooses its own state type; the engine treats state as opaque.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type BlockDefinition =
+  | FeedDefinition<any>
+  | InputDefinition<any>
+  | AxisDefinition<any>
+  | ModifierDefinition
+  | ResultsDefinition;
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+export type Registry = Record<string, BlockDefinition>;
+
+/** All input ports of a definition. A Modifier gets one `unit` value port per parameter. */
+export function inputPorts(def: BlockDefinition): PortDef[] {
+  if (def.component !== 'modifier') return def.inputs;
+  return [
+    ...def.inputs,
+    ...def.params.map((param): PortDef => ({ id: param.id, cable: 'value', signal: 'unit' })),
+  ];
+}
+
+/** Which implementation a Modifier block runs: its `runOn` setting if available, else Pixels. */
+export function resolveRunOn(def: ModifierDefinition, block: BlockInstance): RunOn {
+  const wanted = block.settings?.runOn;
+  if (wanted === 'shader' && def.implementations.shader) return 'shader';
+  if (wanted === 'pixels' && def.implementations.pixels) return 'pixels';
+  return def.implementations.pixels ? 'pixels' : 'shader';
+}
