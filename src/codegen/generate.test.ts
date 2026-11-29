@@ -86,6 +86,14 @@ describe('generateSketch', () => {
     expect(shader).toContain("invertShader.setUniform('amount', 0.7);");
   });
 
+  it('writes the Webcam mirrored unless mirror is off', () => {
+    const graph = setBlock(basicGraph(), 'webcam1', { settings: { mirror: false } });
+    const { code } = generateSketch(graph, registry);
+    expect(code).toContain(
+      "  // FEED: webcam1, the computer's camera\n  webcam1 = createCapture(VIDEO);",
+    );
+  });
+
   it('defaults to Pixels when runOn is not set', () => {
     const code = generateSketch(withInvert({}), registry).code;
     expect(code).toContain('invert(frame, 1);');
@@ -136,8 +144,8 @@ describe('generateSketch', () => {
     const linesOf = (id: string) => lines.filter((_, i) => lineOwners[i]?.includes(id));
     expect(linesOf('webcam1')).toEqual([
       'let webcam1;',
-      "  // FEED: webcam1, the computer's camera",
-      '  webcam1 = createCapture(VIDEO);',
+      "  // FEED: webcam1, the computer's camera, mirrored like a selfie",
+      '  webcam1 = createCapture(VIDEO, { flipped: true });',
       '  webcam1.size(W, H);',
       '  webcam1.hide();',
       "  // FEED: take this frame's picture from the camera",
@@ -184,7 +192,7 @@ describe('block names', () => {
       axis1: 'frame1',
       pixelate1: 'pixelate1',
     });
-    expect(code).toContain('image1 = createCapture(VIDEO);');
+    expect(code).toContain('image1 = createCapture(VIDEO, { flipped: true });');
     expect(code).toContain('let block3miceX = mouseX;');
     expect(() => new Function(code)).not.toThrow();
   });

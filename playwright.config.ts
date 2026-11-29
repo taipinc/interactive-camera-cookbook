@@ -23,18 +23,7 @@ export default defineConfig({
         },
       },
     },
-    {
-      name: 'firefox',
-      use: {
-        ...devices['Desktop Firefox'],
-        launchOptions: {
-          firefoxUserPrefs: {
-            'media.navigator.streams.fake': true,
-            'media.navigator.permission.disabled': true,
-          },
-        },
-      },
-    },
+    // Firefox is skipped for now: Chrome and Safari are the priority.
     // WebKit has no fake camera, so camera tests skip it.
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],

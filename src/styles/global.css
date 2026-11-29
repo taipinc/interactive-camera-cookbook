@@ -14,11 +14,6 @@ body {
   font-size: var(--text-md);
 }
 
-.app {
-  min-height: 100vh;
-  padding: 16px;
-}
-
 .app-title {
   margin: 0;
   font-size: var(--text-md);

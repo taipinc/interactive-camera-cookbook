@@ -122,8 +122,8 @@ let frame; // the image passed from modifier to modifier
 function setup() {
   createCanvas(640, 480);
   pixelDensity(1);
-  // FEED: webcam1, the computer's camera
-  webcam1 = createCapture(VIDEO);
+  // FEED: webcam1, the computer's camera, mirrored like a selfie
+  webcam1 = createCapture(VIDEO, { flipped: true });
   webcam1.size(W, H);
   webcam1.hide();
 }
@@ -175,7 +175,7 @@ Version 1.0 covers the basics: three Feeds, five Inputs, one Axis type with shap
 
 | Block | Settings |
 | --- | --- |
-| Webcam | Camera choice (front or back on phones), mirror on or off |
+| Webcam | Camera choice (front or back on phones), mirror on or off (on by default) |
 | Image file | File picker. Not stored in saves; a saved setup asks for the file again. |
 | Video file | File picker, loop, playback speed. Not stored in saves. |
 
@@ -204,7 +204,7 @@ Version 1.0 covers the basics: three Feeds, five Inputs, one Axis type with shap
 | Mirror | direction, position of the mirror line |
 | Shift | horizontal and vertical offset, with wrap-around |
 
-**Chain in v1.** Modifiers run as one linear stack in the order shown in the Modifiers column, and students can reorder them by dragging. Results receives one image. Several Feeds may exist, but only one chain reaches Results.
+**Chain in v1.** Modifiers run as one linear stack in the order shown in the Modifiers column, and students can reorder them by dragging. The image cables of the chain are wired automatically: adding a Modifier appends it, removing one joins its neighbors, and reordering rewires the stack. Students choose which Feed starts the chain (in the Results properties). Results receives one image. Several Feeds may exist, but only one chain reaches Results.
 
 **Recipes**
 
@@ -248,12 +248,14 @@ The Cookbook is a static web app with one small serverless function for saves. E
 - A video file the browser can't play, or a file that is too large: a clear message.
 - Removing a block removes its cables. A parameter whose Axis is removed goes back to its manual value.
 - Cables that would create a loop are refused.
+- No WebGL in the browser: Modifiers set to Shader run on Pixels instead (the preview never breaks), and the Run on switch shows Shader as unavailable with a short hint.
 - A Modifier with no image coming in passes nothing and shows an empty thumbnail.
 - Window resize changes mouse ranges; Axis ranges update to match.
 
 **Out of scope for v1, planned later**
 
 - Multi-layer Results with blend mode, opacity and order per layer
+- Several Feeds used at the same time (planned for 2.0)
 - AI inputs such as head and hand position, and other inputs taken from the camera image
 - Feedback (previous frame as a Feed)
 - Branching graphs

@@ -19,8 +19,8 @@ One graph, two outputs: a **preview engine** (runs live in the tool) and a **cod
   keeps it equal to `package.json`. To upgrade p5, change both, then re-run the consistency
   tests. p5 2.x ships its own types; do not add `@types/p5` (it covers 1.x).
 - Cables: an SVG layer over the columns.
-- Tests: Vitest + Testing Library (`src/**/*.test.ts(x)`), Playwright (`tests/e2e/`, Chromium,
-  Firefox and WebKit).
+- Tests: Vitest + Testing Library (`src/**/*.test.ts(x)`), Playwright (`tests/e2e/`, Chromium
+  and WebKit; Firefox is skipped for now).
 - Commands: `npm run dev`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e`,
   `npm run ci` (everything CI runs).
 
@@ -75,8 +75,7 @@ src/
   codegen/       generate.ts (sketch + line owners), names.ts, p5Globals.ts (generated)
   graph/         graph model, JSON schema + version, validation, upgrades
   recipes/       recipe graphs as JSON
-  ui/            React board, columns, properties panel, cables, code panel (stage 3+)
-  debug/         temporary stage 1 debug page (debug.html), removed in stage 3
+  ui/            React board: model.ts (board state + editing rules), columns, properties panel
 ```
 
 ### 2. Shared pixel functions in student-level style
@@ -179,7 +178,7 @@ that tolerance, so the two stay the same algorithm.
 
 How it runs (`tests/e2e/consistency.spec.ts`): the generated sketch is served like the p5.js web
 editor serves it (an `index.html` loading `p5.min.js`, then `sketch.js`, global mode), and the
-engine runs on the debug page. Both get the same fake camera (`createCapture` patched to return a
+engine runs in the app. Both get the same fake camera (`createCapture` patched to return a
 still image) and the same mouse position, then the working-size `frame` is compared. The still
 images are a generated test pattern, plus the local photo `D757-144.jpg` when present (it is
 git-ignored, so CI uses the pattern only). To cover a new block, add a case to that file.

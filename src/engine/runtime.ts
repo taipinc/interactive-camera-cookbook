@@ -23,6 +23,8 @@ export interface FrameServices extends EngineContext {
   runPixels(fn: SourceFunction, image: EngineImage, args: number[]): void;
   /** Run a strands filter on `image` in place, setting each parameter as a uniform. */
   runShader(fn: SourceFunction, image: EngineImage, uniforms: Record<string, number>): void;
+  /** False when the browser has no WebGL: Shader Modifiers then run on Pixels. */
+  shaderAvailable: boolean;
 }
 
 interface ModifierState {
@@ -203,7 +205,8 @@ export class Runtime {
       return paramValue(param, block, axis);
     });
 
-    const runOn = resolveRunOn(def, block);
+    let runOn = resolveRunOn(def, block);
+    if (runOn === 'shader' && !ctx.shaderAvailable) runOn = 'pixels'; // no WebGL: never break
     if (runOn === 'pixels' && def.implementations.pixels) {
       ctx.runPixels(def.implementations.pixels, state.out, values);
     } else if (runOn === 'shader' && def.implementations.shader) {

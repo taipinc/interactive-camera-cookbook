@@ -42,7 +42,7 @@ Done when:
 ### Stage 3: Board, columns and properties panel
 
 ```text
-Read SPEC.md, sections "Interface" and "Visual design" (including the reference screenshots). Build the board: the four columns (Feed, Input, Axis, Modifiers), the Results node with the large preview, the Add + button and add menu (names and descriptions for now, visual examples come in stage 6), selecting blocks, the properties panel with all settings for the stage 1 blocks (including the Webcam's mirror setting and the Run on: Pixels | Shader switch for Modifiers that have both), and renaming and removing blocks. Connections are made in the properties panel for now. Replace the debug page.
+Read SPEC.md, sections "Interface" and "Visual design" (including the reference screenshots). Build the board: the four columns (Feed, Input, Axis, Modifiers), the Results node with the large preview, the Add + button and add menu (names and descriptions for now, visual examples come in stage 6), selecting blocks, the properties panel with all settings for the stage 1 blocks (including the Webcam's mirror setting, on by default, and the Run on: Pixels | Shader switch for Modifiers that have both, with Shader unavailable when the browser has no WebGL). The image chain is wired automatically in column order; the Results properties choose the Feed. The app opens with the Basic recipe and has a Clear board button, and renaming and removing blocks. Connections are made in the properties panel for now. Replace the debug page.
 ```
 
 Done when:

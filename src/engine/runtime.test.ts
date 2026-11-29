@@ -115,6 +115,7 @@ function makeServices(log: string[]): FrameServices {
       log.push(`mod ${fn.functionName}(${args.join(',')})`);
       (image as unknown as FakeImage).ops.push(`${fn.functionName}:${args.join(',')}`);
     },
+    shaderAvailable: true,
     runShader: (fn, image, uniforms) => {
       log.push(`mod ${fn.functionName}(${JSON.stringify(uniforms)})`);
       (image as unknown as FakeImage).ops.push(`${fn.functionName}`);
@@ -178,6 +179,17 @@ describe('Runtime frame order', () => {
     runtime.frame(services);
     expect(log).toContain('mod modShader({"size":7})');
     expect(log.at(-1)).toBe('results modPixels:5,modShader');
+  });
+
+  it('runs Shader Modifiers on Pixels when the browser has no WebGL', () => {
+    const { log, runtime, services } = setup();
+    const graph = chainGraph();
+    graph.blocks = graph.blocks.map((b) =>
+      b.id === 'modB' ? { ...b, settings: { runOn: 'shader' } } : b,
+    );
+    runtime.sync(graph, services);
+    runtime.frame({ ...services, shaderAvailable: false });
+    expect(log.at(-1)).toBe('results modPixels:5,modPixels:7');
   });
 
   it('passes nothing on from a Modifier with no image coming in', () => {

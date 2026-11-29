@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import basic from '../../src/recipes/basic.json' with { type: 'json' };
+import { openApp, webGLAvailable } from './helpers.ts';
 
 // Consistency test (SPEC: "Consistency check"): the preview engine and the generated sketch
 // run on the same still image, and their output pixels are compared. Pixels Modifiers must
@@ -41,7 +42,9 @@ window.installFakeCamera = function (pixels, w, h) {
   p5.prototype.createCapture = function () {
     var inst = this;
     var still = null;
+    var options = Array.prototype.find.call(arguments, function (a) { return a && typeof a === 'object'; });
     return {
+      flipped: Boolean(options && options.flipped),
       elt: { readyState: 4, videoWidth: w, srcObject: null },
       size: function () {},
       hide: function () {},
@@ -53,7 +56,19 @@ window.installFakeCamera = function (pixels, w, h) {
           for (var i = 0; i < pixels.length; i++) still.pixels[i] = pixels[i];
           still.updatePixels();
         }
-        return still.get();
+        var copy = still.get();
+        if (this.flipped) {
+          copy.loadPixels();
+          for (var y = 0; y < h; y++) {
+            for (var x = 0; x < w; x++) {
+              var a = (x + y * w) * 4;
+              var b = (w - 1 - x + y * w) * 4;
+              for (var k = 0; k < 4; k++) copy.pixels[a + k] = still.pixels[b + k];
+            }
+          }
+          copy.updatePixels();
+        }
+        return copy;
       },
     };
   };
@@ -174,27 +189,28 @@ async function placeMouse(
     .toEqual([x, y]);
 }
 
-/** Last image in the chain (what Results draws), from the engine on the debug page. */
+/** Last image in the chain (what Results draws), from the engine running in the app. */
 async function runEngine(page: Page, graph: Graph, pixels: number[], mouse: [number, number]) {
-  await page.goto('/debug.html');
-  await expect(page.getByTestId('status')).toHaveText('Graph applied');
+  await openApp(page);
   await page.evaluate(FAKE_CAMERA);
   await page.evaluate(
     ({ graph, pixels, w, h }) => {
       const c = (window as any).__cookbook;
       c.engine.destroy();
-      document.getElementById('canvas')!.innerHTML = '';
+      const host = document.createElement('div');
+      host.id = 'test-engine';
+      document.body.prepend(host);
       (window as any).installFakeCamera(pixels, w, h);
       const loaded = c.loadGraph(graph, c.registry);
       if (!loaded.ok) throw new Error(loaded.reason);
-      c.testEngine = new c.Engine(document.getElementById('canvas'), loaded.value, c.registry, {
+      c.testEngine = new c.Engine(host, loaded.value, c.registry, {
         canvasWidth: 640,
         canvasHeight: 480,
       });
     },
     { graph, pixels, w: W, h: H },
   );
-  await placeMouse(page, '#canvas canvas', mouse, () =>
+  await placeMouse(page, '#test-engine canvas', mouse, () =>
     page.evaluate(() => {
       const m = (window as any).__cookbook.testEngine.lastFrame()?.inputValues.get('mouse1');
       return m ? [m.x, m.y] : [];
@@ -263,7 +279,7 @@ async function stillImages(page: Page): Promise<{ name: string; pixels: number[]
   if (existsSync(PHOTO)) {
     // Center-crop the photo to the working size, like a camera would fill the frame.
     const dataUrl = `data:image/jpeg;base64,${readFileSync(PHOTO).toString('base64')}`;
-    await page.goto('/debug.html');
+    await page.goto('/');
     const pixels = await page.evaluate(
       async ({ dataUrl, w, h }) => {
         const img = new Image();
@@ -301,7 +317,8 @@ for (const { name, graph, shader } of cases) {
   test(`engine and generated sketch match: ${name}`, async ({ page, context }) => {
     test.setTimeout(120_000);
     const images = await stillImages(page);
-    await page.goto('/debug.html');
+    await openApp(page);
+    if (shader) test.skip(!(await webGLAvailable(page)), 'This browser has no WebGL');
     const code = await page.evaluate((graph) => {
       const c = (window as any).__cookbook;
       return c.generateSketch(c.loadGraph(graph, c.registry).value, c.registry).code as string;

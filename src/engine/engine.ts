@@ -67,6 +67,11 @@ export class Engine {
     return this.lastResult;
   }
 
+  /** False when this browser has no WebGL, so Shader Modifiers run on Pixels. */
+  shaderAvailable(): boolean {
+    return this.services?.shaderAvailable ?? hasWebGL();
+  }
+
   /** Engine services, exposed for browser tests. */
   frameServices(): FrameServices | null {
     return this.services;
@@ -104,6 +109,21 @@ export class Engine {
   }
 }
 
+let webGLCache: boolean | undefined;
+
+/** Whether this browser can create a WebGL context (checked once). */
+export function hasWebGL(): boolean {
+  if (webGLCache === undefined) {
+    try {
+      const canvas = document.createElement('canvas');
+      webGLCache = Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
+    } catch {
+      webGLCache = false;
+    }
+  }
+  return webGLCache;
+}
+
 function createServices(p: p5, width: number, height: number): FrameServices {
   const helpers = Object.fromEntries(
     PIXEL_HELPERS.map((name) => [name, (p[name] as (...args: number[]) => number).bind(p)]),
@@ -120,10 +140,11 @@ function createServices(p: p5, width: number, height: number): FrameServices {
     return gpu;
   };
 
-  return {
+  const services: FrameServices = {
     p,
     width,
     height,
+    shaderAvailable: hasWebGL(),
     createImage: () => p.createImage(width, height),
     copyInto(source, target) {
       target.copy(source, 0, 0, width, height, 0, 0, width, height);
@@ -137,7 +158,13 @@ function createServices(p: p5, width: number, height: number): FrameServices {
       compiledFn(image, ...args);
     },
     runShader(fn: SourceFunction, image: EngineImage, uniforms: Record<string, number>) {
-      const g = getGpu();
+      let g: p5.Graphics;
+      try {
+        g = getGpu();
+      } catch {
+        services.shaderAvailable = false; // WebGL failed after all: Pixels from now on
+        return;
+      }
       let shader = shaders.get(fn.source);
       if (!shader) {
         shader = buildFilterShaderFromSource(g, fn.source);
@@ -154,4 +181,5 @@ function createServices(p: p5, width: number, height: number): FrameServices {
       image.updatePixels();
     },
   };
+  return services;
 }
