@@ -30,6 +30,18 @@ export const webcam: FeedDefinition<WebcamState> = {
     // canvas before it exists). `capture.get()` prepares that canvas first, so it works.
     return (state.capture as unknown as { get(): EngineImage }).get(); // get() is missing from p5 types
   },
+  code(name) {
+    return {
+      globals: [`let ${name};`],
+      setup: [
+        `// FEED: ${name}, the computer's camera`,
+        `${name} = createCapture(VIDEO);`,
+        `${name}.size(W, H);`,
+        `${name}.hide();`,
+      ],
+      draw: ["// FEED: take this frame's picture from the camera", `frame = ${name}.get();`],
+    };
+  },
   teardown(state) {
     const stream = (state.capture.elt as HTMLVideoElement).srcObject;
     if (stream instanceof MediaStream) {

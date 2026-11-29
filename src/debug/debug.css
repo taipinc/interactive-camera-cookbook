@@ -66,3 +66,18 @@
   padding: 6px 14px;
   cursor: pointer;
 }
+
+.debug-code {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.debug-code pre {
+  margin: 0;
+  font:
+    12px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  overflow-x: auto;
+}

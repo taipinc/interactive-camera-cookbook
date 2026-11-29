@@ -18,3 +18,6 @@ playwright/.cache/
 # Temporary design reference screenshots (not part of the repo)
 docs/design/
 Screenshot*.png
+
+# Local sample photo (not part of the repo)
+D757-144.jpg

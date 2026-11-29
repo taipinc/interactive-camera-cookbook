@@ -37,6 +37,24 @@ export const axis: AxisDefinition<null> = {
   setup() {
     return null;
   },
+  code(name, block, source) {
+    const settings = readAxisSettings(block);
+    if (!source) {
+      return { draw: [`// AXIS: ${name}, not connected yet, so it stays 0`, `let ${name} = 0;`] };
+    }
+    const [low, high] = settings.range
+      ? [String(settings.range.min), String(settings.range.max)]
+      : source.range;
+    const flipped = settings.invert ? ', flipped' : '';
+    const value =
+      low === high ? '0' : `constrain(map(${source.variable}, ${low}, ${high}, 0, 1), 0, 1)`;
+    return {
+      draw: [
+        `// AXIS: ${name}, ${source.description} turned into a number from 0 to 1${flipped}`,
+        `let ${name} = ${settings.invert ? `1 - ${value}` : value};`,
+      ],
+    };
+  },
   compute(_state, block, raw, sourceRange) {
     const settings = readAxisSettings(block);
     const range = settings.range ?? sourceRange;

@@ -72,7 +72,7 @@ src/
   shaders/       p5.strands filter callbacks, one plain .js file each (copied into sketches)
   engine/        runtime.ts (frame order, lifecycle; no p5), engine.ts (p5 wiring),
                  compile.ts (runs pixel sources), strands.ts + p5.ts (p5 workarounds)
-  codegen/       sketch generator + line-to-block records (stage 2)
+  codegen/       generate.ts (sketch + line owners), names.ts, p5Globals.ts (generated)
   graph/         graph model, JSON schema + version, validation, upgrades
   recipes/       recipe graphs as JSON
   ui/            React board, columns, properties panel, cables, code panel (stage 3+)
@@ -141,7 +141,8 @@ frame = gpu.get(); // back to the CPU, only when the next step needs it
 
 ### 3. Generated code rules (copied from SPEC.md, must all hold)
 
-- Runs unchanged when pasted into the p5.js web editor, with no extra files or libraries in v1.
+- Runs unchanged when pasted into the p5.js web editor, with no extra files or libraries in v1. The
+  first line names the p5.js version (`// Made with the Interactive Camera Cookbook · p5.js 2.4.0`).
 - Uses only what students learned: global variables, `setup()`, `draw()`, `createCapture()`,
   `loadPixels()`, `updatePixels()`, `map()`, `constrain()`, `for` loops, `if`, and simple
   functions.
@@ -155,7 +156,9 @@ frame = gpu.get(); // back to the CPU, only when the next step needs it
   MODIFIERS, RESULTS, then modifier functions (pixel functions and strands callbacks). Each
   strands shader is built once in `setup()` and applied with `filter()` at its place in the chain.
 - Every block gets a readable, unique name taken from its label in the Cookbook, such as
-  `webcam1` or `pixelate1`, so students can find it.
+  `webcam1` or `pixelate1`, so students can find it. Labels are turned into valid JS names; names clashing
+  with JS, p5 (`src/codegen/p5Globals.ts`) or the sketch's own names get a number (`image` →
+  `image1`).
 - Each block's code starts with a one-line comment saying what it does in plain English.
 - A modifier function is written once even when used by several blocks. Each block passes its
   own parameters.
@@ -173,6 +176,25 @@ Modifiers running on Pixels must match exactly. Modifiers running on Shader are 
 real browser (Playwright, not jsdom) with a small per-channel tolerance for GPU rounding. A
 Modifier with both implementations is also tested Pixels-vs-Shader on the same image, within
 that tolerance, so the two stay the same algorithm.
+
+How it runs (`tests/e2e/consistency.spec.ts`): the generated sketch is served like the p5.js web
+editor serves it (an `index.html` loading `p5.min.js`, then `sketch.js`, global mode), and the
+engine runs on the debug page. Both get the same fake camera (`createCapture` patched to return a
+still image) and the same mouse position, then the working-size `frame` is compared. The still
+images are a generated test pattern, plus the local photo `D757-144.jpg` when present (it is
+git-ignored, so CI uses the pattern only). To cover a new block, add a case to that file.
+
+### 4b. Code templates and the generator
+
+Feeds, Inputs, Axes and Results carry a `code` template in their definition file, next to their
+engine behavior (see `CodeLines` in `src/blocks/types.ts`). Modifiers need none: the generator
+writes their call from the parameters and copies the selected implementation's source. Only
+blocks on the image chain that reaches Results, and the Axes/Inputs driving them, produce code;
+Inputs write only the values in use. `generateSketch` also returns `lineOwners` (for each line,
+the block ids that produced it; a shared function belongs to every block using it). The Basic
+recipe's output must equal the SPEC.md example exactly (a unit test checks it); if you change
+either, change both. After a p5 upgrade, regenerate the p5 name list:
+`node scripts/p5-globals.mjs > src/codegen/p5Globals.ts`.
 
 ### 5. Edge cases (SPEC: Technical constraints and scope)
 

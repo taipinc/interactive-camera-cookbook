@@ -36,6 +36,7 @@ function makeStubs(log: string[]) {
       return state.image as unknown as EngineImage;
     },
     teardown: () => log.push('teardown feed'),
+    code: () => ({}),
   };
   const input: InputDefinition<null> = {
     type: 'input',
@@ -53,6 +54,7 @@ function makeStubs(log: string[]) {
       return { v: 50 };
     },
     ranges: () => ({ v: { min: 0, max: 100 } }),
+    code: { variable: (name) => name, range: () => ['0', '1'], lines: () => ({}) },
   };
   const axis: AxisDefinition<null> = {
     type: 'axis',
@@ -69,6 +71,7 @@ function makeStubs(log: string[]) {
       log.push(`axis ${block.id}`);
       return raw === undefined || !range ? 0 : raw / range.max;
     },
+    code: () => ({}),
   };
   const mod: ModifierDefinition = {
     type: 'mod',
@@ -94,6 +97,7 @@ function makeStubs(log: string[]) {
       const fake = image as unknown as FakeImage | null;
       log.push(`results ${fake ? fake.ops.join(',') : 'nothing'}`);
     },
+    code: () => ({}),
   };
   return { feed, input, axis, mod, results } as Registry;
 }

@@ -99,12 +99,12 @@ A chain can mix both. The image is moved between the CPU and the GPU only where 
 
 **Generated code rules.**
 
-- Runs unchanged when pasted into the p5.js web editor, with no extra files or libraries in v1.
+- Runs unchanged when pasted into the p5.js web editor, with no extra files or libraries in v1. The first line names the p5.js version the sketch was made for, so students can select it in the editor.
 - Uses only what students learned: global variables, `setup()`, `draw()`, `createCapture()`, `loadPixels()`, `updatePixels()`, `map()`, `constrain()`, `for` loops, `if`, and simple functions.
 - Exception for shaders: when a Modifier runs on Shader, the sketch may also use `buildFilterShader`, `filterColor`, `uniformFloat`, `setUniform()`, `getTexture`, `filter()`, a WebGL graphics or framebuffer for the working image, and the strands helpers that block needs. Each strands function gets a short plain-English comment explaining it. A graph where every Modifier runs on Pixels produces CPU-only code with no WebGL.
 - Only the selected implementation of each Modifier is written (Pixels or Shader), never both.
 - Fixed sections in this order, each with a comment header: settings, FEED, INPUT, AXIS, MODIFIERS, RESULTS, then modifier functions (pixel functions and strands callbacks). Each strands shader is built once in `setup()` and applied with `filter()` at its place in the chain.
-- Every block gets a readable, unique name taken from its label in the Cookbook, such as `webcam1` or `pixelate1`, so students can find it.
+- Every block gets a readable, unique name taken from its label in the Cookbook, such as `webcam1` or `pixelate1`, so students can find it. The label is turned into a valid JavaScript name (letters, digits and `_`, not starting with a digit), and a name that would clash with JavaScript, p5.js or the sketch's own names gets a number added (a block labeled `image` becomes `image1`).
 - Each block's code starts with a one-line comment saying what it does in plain English.
 - A modifier function is written once even when used by several blocks. Each block passes its own parameters.
 - Only code for blocks in the graph is included. No dead code, no unused helpers.
@@ -113,7 +113,7 @@ A chain can mix both. The image is moved between the CPU and the GPU only where 
 **Example output** for webcam, mouse x, one Axis and one Pixelate modifier:
 
 ```javascript
-// Made with the Interactive Camera Cookbook
+// Made with the Interactive Camera Cookbook · p5.js 2.4.0
 let W = 160; // working width
 let H = 120; // working height
 let webcam1;

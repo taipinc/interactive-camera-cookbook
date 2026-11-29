@@ -2,8 +2,8 @@
 function invertFilter() {
   let amount = uniformFloat();
   filterColor.begin();
-  let color = getTexture(filterColor.canvasContent, filterColor.texCoord);
-  let flipped = [1 - color.r, 1 - color.g, 1 - color.b, color.a];
-  filterColor.set(mix(color, flipped, amount));
+  let original = getTexture(filterColor.canvasContent, filterColor.texCoord);
+  let flipped = [1 - original.r, 1 - original.g, 1 - original.b, original.a];
+  filterColor.set(mix(original, flipped, amount));
   filterColor.end();
 }

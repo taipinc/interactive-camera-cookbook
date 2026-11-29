@@ -42,6 +42,23 @@ export interface EngineContext {
   createImage(): EngineImage;
 }
 
+/**
+ * Lines a block contributes to the generated sketch, by section. Each list starts with the
+ * block's one-line plain-English comment where it has code in that section.
+ */
+export interface CodeLines {
+  globals?: string[]; // top-level `let` declarations
+  setup?: string[]; // inside setup()
+  draw?: string[]; // inside draw()
+}
+
+/** A value an Axis reads, as the generator sees it. */
+export interface CodeSource {
+  variable: string; // e.g. mouse1X
+  description: string; // e.g. "mouse1 x"
+  range: [string, string]; // expressions, e.g. ['0', 'width']
+}
+
 interface BaseDefinition {
   type: string;
   component: ComponentType;
@@ -57,6 +74,8 @@ export interface FeedDefinition<S = unknown> extends BaseDefinition {
   /** Returns this frame's image at working size, or null when there is none yet. */
   update(ctx: EngineContext, state: S, block: BlockInstance): EngineImage | null;
   teardown?(state: S): void;
+  /** Code template. `name` is the block's variable name; draw lines must set `frame`. */
+  code(name: string, block: BlockInstance): CodeLines;
 }
 
 export interface InputDefinition<S = unknown> extends BaseDefinition {
@@ -67,6 +86,14 @@ export interface InputDefinition<S = unknown> extends BaseDefinition {
   /** Declared range of each output port (may depend on the canvas size). */
   ranges(ctx: EngineContext, block: BlockInstance): Record<string, ValueRange>;
   teardown?(state: S): void;
+  code: {
+    /** Variable holding one output's value, e.g. `mouse1X`. */
+    variable(name: string, port: string): string;
+    /** The output's range as code expressions, e.g. ['0', 'width']. */
+    range(port: string): [string, string];
+    /** Lines for the outputs in use (never for unused ones). */
+    lines(name: string, block: BlockInstance, ports: string[]): CodeLines;
+  };
 }
 
 export interface AxisDefinition<S = unknown> extends BaseDefinition {
@@ -80,6 +107,8 @@ export interface AxisDefinition<S = unknown> extends BaseDefinition {
     sourceRange: ValueRange | undefined,
   ): number;
   teardown?(state: S): void;
+  /** Code template: lines that set a variable called `name` to a value from 0 to 1. */
+  code(name: string, block: BlockInstance, source: CodeSource | null): CodeLines;
 }
 
 /** Source text of a student-facing function, copied as-is into the generated sketch. */
@@ -90,6 +119,8 @@ export interface SourceFunction {
 
 export type RunOn = 'pixels' | 'shader';
 
+// Modifiers need no per-type template: the generator writes the call from the parameters and
+// copies the selected implementation's source (SourceFunction) into the sketch.
 export interface ModifierDefinition extends BaseDefinition {
   component: 'modifier';
   params: ParamDef[];
@@ -105,6 +136,8 @@ export interface ModifierDefinition extends BaseDefinition {
 export interface ResultsDefinition extends BaseDefinition {
   component: 'results';
   draw(ctx: EngineContext, image: EngineImage | null): void;
+  /** Code template. `hasImage` is false when no image reaches Results. */
+  code(hasImage: boolean): CodeLines;
 }
 
 // Each definition chooses its own state type; the engine treats state as opaque.

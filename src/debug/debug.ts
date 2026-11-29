@@ -4,7 +4,9 @@ import '../styles/tokens.css';
 import '../styles/global.css';
 import './debug.css';
 import { registry } from '../blocks/registry.ts';
+import { generateSketch } from '../codegen/generate.ts';
 import { Engine } from '../engine/engine.ts';
+import p5 from '../engine/p5.ts';
 import { loadGraph } from '../graph/graph.ts';
 import type { Graph } from '../graph/types.ts';
 import basic from '../recipes/basic.json';
@@ -16,6 +18,7 @@ const canvasEl = document.getElementById('canvas') as HTMLElement;
 const statsEl = document.getElementById('stats') as HTMLElement;
 const statusEl = document.getElementById('status') as HTMLElement;
 const jsonEl = document.getElementById('json') as HTMLTextAreaElement;
+const codeEl = document.getElementById('code') as HTMLElement;
 
 function showStatus(message: string, isError: boolean): void {
   statusEl.textContent = message;
@@ -36,6 +39,7 @@ function parse(text: string): Graph | null {
     return null;
   }
   showStatus('Graph applied', false);
+  codeEl.textContent = generateSketch(loaded.value, registry).code;
   return loaded.value;
 }
 
@@ -70,4 +74,4 @@ window.setInterval(() => {
 }, 500);
 
 // For browser tests.
-Object.assign(window, { __cookbook: { engine, registry } });
+Object.assign(window, { __cookbook: { engine, registry, Engine, p5, loadGraph, generateSketch } });
