@@ -1,0 +1,26 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-md);
+}
+
+.app {
+  min-height: 100vh;
+  padding: 16px;
+}
+
+.app-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-name);
+}

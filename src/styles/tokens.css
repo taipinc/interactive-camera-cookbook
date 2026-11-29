@@ -1,0 +1,35 @@
+/*
+ * Design tokens. One color per component type (see SPEC.md "Visual design").
+ * Colors are drawn from the reference: warm gray ground, white cards, color does the work.
+ */
+:root {
+  --bg: #ecebe7;
+  --card: #ffffff;
+  --text: #1d1d1b;
+  --text-muted: #77756f;
+
+  --feed: #e0783f;
+  --input: #e0636b;
+  --axis: #d65ad9;
+  --modifier: #7a68d6;
+  --results: #1d1d1b;
+
+  --feed-tint: #f6d9c6;
+  --input-tint: #f7d6d8;
+  --axis-tint: #f4d4f5;
+  --modifier-tint: #e1dbf6;
+
+  --cable-image: var(--modifier);
+  --cable-value: var(--axis);
+  --cable-width: 1.5px;
+
+  --radius-card: 16px;
+  --radius-small: 8px;
+  --pad-card: 24px;
+
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --text-sm: 0.8125rem;
+  --text-md: 1rem;
+  --weight-regular: 400;
+  --weight-name: 600;
+}

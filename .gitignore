@@ -1,0 +1,20 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+.vite/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Local env
+.env
+.env.*
+
+# Temporary design reference screenshots (not part of the repo)
+docs/design/
+Screenshot*.png
