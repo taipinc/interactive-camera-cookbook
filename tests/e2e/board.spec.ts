@@ -153,6 +153,8 @@ test.describe('with a camera', () => {
       await expect.poll(() => hash(id), { timeout: 5_000 }).not.toBe(first);
     }
 
+    // Adding blocks can scroll the page (the add menu is tall): bring the preview back.
+    await page.getByTestId('preview').scrollIntoViewIfNeeded();
     const box = (await page.getByTestId('preview').boundingBox())!;
     await page.mouse.move(box.x + 4, box.y + box.height / 2);
     const axis = page.getByTestId('readout-axis1');

@@ -15,7 +15,13 @@ export const PIXEL_HELPERS = [
   'sqrt',
   'pow',
   'dist',
+  'exp',
+  'sin',
+  'cos',
+  'radians',
 ] as const;
+
+const DEG_TO_RAD = Math.PI / 180; // p5's constant
 
 export type PixelHelpers = Record<(typeof PIXEL_HELPERS)[number], (...args: number[]) => number>;
 
@@ -39,18 +45,30 @@ export function compileFunction(
   return factory(...names.map((name) => helpers[name as keyof PixelHelpers])) as CompiledFunction;
 }
 
-/** Plain-JavaScript helpers with p5's behavior, for tests and anywhere without a p5 instance. */
+/**
+ * The p5 helpers, as exact copies of p5 2.4.0's own formulas (same operations in the same order,
+ * so the same results to the last bit). The engine uses these rather than the p5 instance's
+ * methods: the module build wraps every p5 method in an argument check, which made pixel loops
+ * several times slower than in the student's sketch (p5.min.js has no such wrapper). The
+ * consistency test runs the real p5.min.js against them. Sketches never change angleMode, so
+ * sin and cos take radians.
+ */
 export const plainHelpers: PixelHelpers = {
   floor: Math.floor,
-  round: Math.round,
+  round: (n) => Math.round(n),
   ceil: Math.ceil,
   abs: Math.abs,
   min: Math.min,
   max: Math.max,
   constrain: (n, low, high) => Math.max(Math.min(n, high), low),
-  map: (n, a, b, c, d) => ((n - a) / (b - a)) * (d - c) + c,
-  lerp: (a, b, t) => a + (b - a) * t,
+  map: (n, start1, stop1, start2, stop2) =>
+    ((n - start1) / (stop1 - start1)) * (stop2 - start2) + start2,
+  lerp: (start, stop, amt) => amt * (stop - start) + start,
   sqrt: Math.sqrt,
   pow: Math.pow,
   dist: (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1),
+  exp: Math.exp,
+  sin: Math.sin,
+  cos: Math.cos,
+  radians: (angle) => angle * DEG_TO_RAD,
 };

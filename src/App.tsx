@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { setMediaFile } from './blocks/feeds/media.ts';
 import { registry } from './blocks/registry.ts';
 import { generateSketch } from './codegen/generate.ts';
 import { Engine } from './engine/engine.ts';
@@ -61,6 +62,7 @@ export function App() {
         p5,
         loadGraph,
         generateSketch,
+        setMediaFile,
         getGraph: () => graphRef.current,
       },
     });

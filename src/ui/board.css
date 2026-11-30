@@ -396,7 +396,7 @@ button {
   z-index: 10;
   top: calc(100% + 6px);
   left: 0;
-  width: max(100%, 240px);
+  width: max(100%, 300px);
   list-style: none;
   margin: 0;
   padding: 6px;
@@ -405,16 +405,153 @@ button {
   border-radius: var(--radius-card);
 }
 
+.add-menu {
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+
 .add-menu button {
   width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 12px;
   text-align: left;
   background: none;
   border: 0;
   border-radius: var(--radius-small);
-  padding: 10px 12px;
+  padding: 8px 10px 8px 8px;
+}
+
+.add-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Visual examples in the add menu: the effect on the sample picture, or a small drawing. */
+.example {
+  flex: 0 0 auto;
+  display: block;
+  width: 64px;
+  height: 48px;
+  border-radius: 6px;
+  background: var(--bg);
+}
+.example-feed canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+}
+.example-value {
+  background: var(--bg);
+  overflow: visible;
+}
+.example-value .ex-frame {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 1.5;
+  opacity: 0.45;
+}
+.example-value .ex-line {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.example-value .ex-dot,
+.example-value .ex-fill {
+  fill: var(--c);
+}
+.example-value .ex-key {
+  fill: var(--card);
+  stroke: var(--c);
+  stroke-width: 1.5;
+}
+
+.ex-wander {
+  animation: ex-wander 4s ease-in-out infinite;
+}
+@keyframes ex-wander {
+  0%,
+  100% {
+    transform: translate(20px, 18px);
+  }
+  30% {
+    transform: translate(58px, 24px);
+  }
+  60% {
+    transform: translate(46px, 44px);
+  }
+  80% {
+    transform: translate(18px, 40px);
+  }
+}
+.ex-ride {
+  offset-path: path('M4 30 C 14 4, 24 4, 34 30 S 54 56, 64 30 S 74 8, 78 14');
+  animation: ex-ride 2.4s linear infinite;
+}
+@keyframes ex-ride {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+.ex-slide {
+  animation: ex-slide 3s ease-in-out infinite alternate;
+}
+@keyframes ex-slide {
+  from {
+    transform: translateX(12px);
+  }
+  to {
+    transform: translateX(68px);
+  }
+}
+.ex-blink,
+.ex-blink-late,
+.ex-press {
+  animation: ex-blink 1.6s steps(1) infinite;
+}
+.ex-blink-late {
+  animation-delay: 0.8s;
+}
+@keyframes ex-blink {
+  0% {
+    fill: var(--c);
+  }
+  50% {
+    fill: var(--card);
+  }
+}
+.ex-grow {
+  transform-origin: 6px 30px;
+  animation: ex-grow 3s ease-in-out infinite alternate;
+}
+@keyframes ex-grow {
+  from {
+    transform: scaleX(0.08);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .example-value * {
+    animation: none !important;
+  }
+  .ex-wander {
+    transform: translate(40px, 30px);
+  }
+  .ex-slide {
+    transform: translateX(40px);
+  }
+  .ex-grow {
+    transform: scaleX(0.6);
+  }
 }
 
 .add-menu button:hover,
@@ -458,16 +595,47 @@ button {
 }
 
 .preview {
-  aspect-ratio: 4 / 3;
-  background: #000;
-  border-radius: 12px;
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
 }
 
 .preview canvas {
   display: block;
+  flex: 0 0 100%;
   width: 100% !important;
-  height: 100% !important;
+  height: auto !important;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  border-radius: 12px;
+}
+
+/* Sliders and buttons from Slider and Button inputs: p5 puts them under the canvas. */
+.preview .preview-control {
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.preview input.preview-control {
+  flex: 1 1 140px;
+  accent-color: var(--input);
+}
+.preview button.preview-control {
+  padding: 6px 14px;
+  border: 1.5px solid var(--input);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+.preview button.preview-control:active {
+  background: var(--input-tint);
+}
+
+.key-picker {
+  width: 8em;
+  cursor: pointer;
+  caret-color: transparent;
 }
 
 .results-fps {
@@ -576,8 +744,13 @@ input[type='number'],
 
 .range-inputs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.range-inputs input {
+  width: 100%;
+  min-width: 0;
 }
 
 .range-inputs label {

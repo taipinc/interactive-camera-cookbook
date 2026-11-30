@@ -15,6 +15,8 @@ export interface PortDef {
   id: string;
   cable: CableKind;
   signal?: Signal; // value ports only
+  /** A value that is only ever 0 or 1 (a button): an Axis can then hold or toggle it. */
+  binary?: boolean;
 }
 
 export interface ParamDef {
@@ -53,6 +55,10 @@ export interface CodeLines {
   globals?: string[]; // top-level `let` declarations
   setup?: string[]; // inside setup()
   draw?: string[]; // inside draw()
+  /** Named functions after draw(), e.g. a button's press handler. */
+  functions?: string[];
+  /** Setup must wait for something (a file loading with `await`), so it becomes async. */
+  asyncSetup?: boolean;
 }
 
 /** A value an Axis reads, as the generator sees it. */
@@ -122,18 +128,67 @@ export interface SourceFunction {
 
 export type RunOn = 'pixels' | 'shader';
 
+/** One or both implementations of the same effect (SPEC: Pixels or Shader). */
+export interface Implementations {
+  /** Pixel function: `functionName(img, ...active params in declared order)`. */
+  pixels?: SourceFunction;
+  /** p5.strands filter callback. Reads each active parameter with `let <id> = uniformFloat();`. */
+  shader?: SourceFunction;
+}
+
+/**
+ * A kind of a Modifier chosen in its properties (Blur: box, gaussian…; Mirror: which side).
+ * Each kind has its own functions, so a sketch only contains the code for the kind in use.
+ */
+export interface ModifierVariant {
+  id: string;
+  label: string;
+  implementations: Implementations;
+  /** The parameters this kind uses, by id. The others are hidden and ignored. */
+  params: string[];
+}
+
 // Modifiers need no per-type template: the generator writes the call from the parameters and
 // copies the selected implementation's source (SourceFunction) into the sketch.
 export interface ModifierDefinition extends BaseDefinition {
   component: 'modifier';
   params: ParamDef[];
-  /** One or both implementations of the same effect (SPEC: Pixels or Shader). */
-  implementations: {
-    /** Pixel function: `functionName(img, ...params in declared order)`. */
-    pixels?: SourceFunction;
-    /** p5.strands filter callback. Reads each parameter with `let <param id> = uniformFloat();`. */
-    shader?: SourceFunction;
-  };
+  /** The implementations, for a Modifier with a single kind. */
+  implementations?: Implementations;
+  /** For a Modifier with several kinds: the choice (block setting `variant`); first is default. */
+  variants?: { label: string; options: ModifierVariant[] };
+}
+
+/** The kind a Modifier block uses, or null for a Modifier with a single kind. */
+export function variantOf(def: ModifierDefinition, block: BlockInstance): ModifierVariant | null {
+  const options = def.variants?.options;
+  if (!options || options.length === 0) return null;
+  return options.find((o) => o.id === block.settings?.variant) ?? (options[0] as ModifierVariant);
+}
+
+/** The implementations a Modifier block runs, for its chosen kind. */
+export function implementationsOf(def: ModifierDefinition, block: BlockInstance): Implementations {
+  return variantOf(def, block)?.implementations ?? def.implementations ?? {};
+}
+
+/** The parameters a Modifier block uses, in declared order. */
+export function activeParams(def: ModifierDefinition, block: BlockInstance): ParamDef[] {
+  const variant = variantOf(def, block);
+  return variant ? def.params.filter((p) => variant.params.includes(p.id)) : def.params;
+}
+
+/** Every implementation set of a Modifier, with the parameters it receives (for tests). */
+export function allImplementations(
+  def: ModifierDefinition,
+): { id: string; implementations: Implementations; params: ParamDef[] }[] {
+  if (def.variants) {
+    return def.variants.options.map((o) => ({
+      id: o.id,
+      implementations: o.implementations,
+      params: def.params.filter((p) => o.params.includes(p.id)),
+    }));
+  }
+  return [{ id: def.type, implementations: def.implementations ?? {}, params: def.params }];
 }
 
 export interface ResultsDefinition extends BaseDefinition {
@@ -166,8 +221,14 @@ export function inputPorts(def: BlockDefinition): PortDef[] {
 
 /** Which implementation a Modifier block runs: its `runOn` setting if available, else Pixels. */
 export function resolveRunOn(def: ModifierDefinition, block: BlockInstance): RunOn {
+  const impl = implementationsOf(def, block);
   const wanted = block.settings?.runOn;
-  if (wanted === 'shader' && def.implementations.shader) return 'shader';
-  if (wanted === 'pixels' && def.implementations.pixels) return 'pixels';
-  return def.implementations.pixels ? 'pixels' : 'shader';
+  if (wanted === 'shader' && impl.shader) return 'shader';
+  if (wanted === 'pixels' && impl.pixels) return 'pixels';
+  return impl.pixels ? 'pixels' : 'shader';
+}
+
+/** The shader's variable name in a sketch: `invertFilter` → `invertShader`. */
+export function shaderVariable(fn: SourceFunction): string {
+  return `${fn.functionName.replace(/Filter$/, '')}Shader`;
 }

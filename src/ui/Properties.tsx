@@ -1,8 +1,15 @@
-import { useId, useState, type Dispatch } from 'react';
-import { readAxisSettings } from '../blocks/axis/axis.ts';
+import { useId, useState, useSyncExternalStore, type Dispatch } from 'react';
+import { CURVES, readAxisSettings } from '../blocks/axis/axis.ts';
+import { mediaFile, onMediaChange, setMediaFile } from '../blocks/feeds/media.ts';
+import { readVideoSettings, SPEEDS } from '../blocks/feeds/videoFile.ts';
+import { keyName, readKeyboardSettings } from '../blocks/inputs/keyboard.ts';
+import { readOscillatorSettings, WAVES } from '../blocks/inputs/oscillator.ts';
 import { readWebcamSettings } from '../blocks/feeds/webcam.ts';
 import {
+  activeParams,
+  implementationsOf,
   resolveRunOn,
+  variantOf,
   type BlockDefinition,
   type ModifierDefinition,
   type Registry,
@@ -122,25 +129,234 @@ function Toggle({
   );
 }
 
-function FeedEditor({ block, dispatch }: EditorProps) {
-  if (block.type !== 'webcam') return null;
+function Choice<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string }[];
+  onChange(value: T): void;
+}) {
+  const id = useId();
   return (
-    <Toggle
-      label="Mirror like a selfie"
-      checked={readWebcamSettings(block).mirror}
-      onChange={(mirror) =>
-        dispatch({ type: 'setSetting', id: block.id, key: 'mirror', value: mirror })
-      }
-    />
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={String(value)}
+        onChange={(event) => {
+          const picked = options.find((o) => String(o.id) === event.target.value);
+          if (picked) onChange(picked.id);
+        }}
+      >
+        {options.map((option) => (
+          <option key={String(option.id)} value={String(option.id)}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 
-function InputEditor({ def }: EditorProps) {
-  if (def.component !== 'input') return null;
+function FeedEditor({ block, dispatch }: EditorProps) {
+  const set = (key: string, value: unknown) =>
+    dispatch({ type: 'setSetting', id: block.id, key, value });
+  if (block.type === 'webcam') {
+    const settings = readWebcamSettings(block);
+    return (
+      <>
+        <Choice
+          label="Camera"
+          value={settings.camera}
+          options={[
+            { id: 'front', label: 'Front (facing you)' },
+            { id: 'back', label: 'Back (phones)' },
+          ]}
+          onChange={(camera) => set('camera', camera)}
+        />
+        <Toggle
+          label="Mirror like a selfie"
+          checked={settings.mirror}
+          onChange={(mirror) => set('mirror', mirror)}
+        />
+      </>
+    );
+  }
+  if (block.type === 'imageFile' || block.type === 'videoFile') {
+    const video = block.type === 'videoFile';
+    const settings = readVideoSettings(block);
+    return (
+      <>
+        <FilePicker block={block} accept={video ? 'video/*' : 'image/*'} set={set} />
+        {video && (
+          <>
+            <Toggle label="Loop" checked={settings.loop} onChange={(loop) => set('loop', loop)} />
+            <Choice
+              label="Speed"
+              value={settings.speed}
+              options={SPEEDS.map((speed) => ({
+                id: speed,
+                label: speed === 1 ? 'Normal' : `${speed} times`,
+              }))}
+              onChange={(speed) => set('speed', speed)}
+            />
+          </>
+        )}
+      </>
+    );
+  }
+  return null;
+}
+
+/** Chooses the file a feed shows. The file stays in this page; only its name is saved. */
+function FilePicker({
+  block,
+  accept,
+  set,
+}: {
+  block: BlockInstance;
+  accept: string;
+  set(key: string, value: unknown): void;
+}) {
+  const id = useId();
+  const file = useSyncExternalStore(onMediaChange, () => mediaFile(block.id));
+  const saved = typeof block.settings?.fileName === 'string' ? block.settings.fileName : '';
   return (
+    <div className="field">
+      <label htmlFor={id}>File</label>
+      <input
+        id={id}
+        type="file"
+        accept={accept}
+        onChange={(event) => {
+          const chosen = event.target.files?.[0];
+          if (!chosen) return;
+          setMediaFile(block.id, chosen, chosen.name);
+          set('fileName', chosen.name);
+        }}
+      />
+      <p className="properties-note">
+        {file
+          ? `Showing ${file.name}. The sketch loads a file with this name: add it to your sketch.`
+          : saved
+            ? `Choose ${saved} again: files aren't kept between visits.`
+            : 'Choose a file from your computer.'}
+      </p>
+    </div>
+  );
+}
+
+function InputEditor({ block, def, dispatch }: EditorProps) {
+  if (def.component !== 'input') return null;
+  const set = (key: string, value: unknown) =>
+    dispatch({ type: 'setSetting', id: block.id, key, value });
+  const gives = (
     <p className="properties-note">
       Gives {def.outputs.map((port) => port.id).join(', ')}. Connect them to an Axis to use them.
     </p>
+  );
+  if (block.type === 'keyboard') {
+    return (
+      <>
+        <KeyPicker value={readKeyboardSettings(block).key} onChange={(key) => set('key', key)} />
+        {gives}
+      </>
+    );
+  }
+  if (block.type === 'oscillator') {
+    const { wave, speed } = readOscillatorSettings(block);
+    return (
+      <>
+        <Choice label="Wave" value={wave} options={WAVES} onChange={(w) => set('wave', w)} />
+        <SliderField
+          label="Speed"
+          min={0.1}
+          max={4}
+          step={0.1}
+          value={speed}
+          shown={`${speed} a second`}
+          onChange={(v) => set('speed', v)}
+        />
+        {gives}
+      </>
+    );
+  }
+  if (block.type === 'slider' || block.type === 'button') {
+    return (
+      <>
+        <p className="properties-note">
+          The {block.type} sits under the picture, as it will in the sketch.
+        </p>
+        {gives}
+      </>
+    );
+  }
+  return gives;
+}
+
+/** Records the next key pressed while it has focus. */
+function KeyPicker({ value, onChange }: { value: string; onChange(key: string): void }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>Key</label>
+      <input
+        id={id}
+        className="key-picker"
+        readOnly
+        value={keyName(value)}
+        aria-describedby={`${id}-hint`}
+        onKeyDown={(event) => {
+          if (event.key === 'Tab' || event.key.startsWith('Arrow')) return;
+          event.preventDefault();
+          if (event.key.length === 1 || event.key === 'Enter') onChange(event.key.toLowerCase());
+        }}
+      />
+      <p id={`${id}-hint`} className="properties-note">
+        Click here and press a key. The arrow keys always give left-right and up-down.
+      </p>
+    </div>
+  );
+}
+
+function SliderField({
+  label,
+  min,
+  max,
+  step,
+  value,
+  shown,
+  onChange,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  shown: string;
+  onChange(value: number): void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="param-slider">
+        <input
+          id={id}
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+        />
+        <output htmlFor={id}>{shown}</output>
+      </div>
+    </div>
   );
 }
 
@@ -153,9 +369,16 @@ function AxisEditor({ graph, registry, block, engine, dispatch }: EditorProps) {
   const autoRange: ValueRange | undefined =
     cable && engine?.lastFrame()?.inputRanges.get(cable.from.block)?.[cable.from.port];
   const range = settings.range ?? autoRange;
+  const set = (key: string, value: unknown) =>
+    dispatch({ type: 'setSetting', id: block.id, key, value });
+  const sourceBlock = cable && findBlock(graph, cable.from.block);
+  const binary = Boolean(
+    sourceBlock &&
+    registry[sourceBlock.type]?.outputs.find((p) => p.id === cable?.from.port)?.binary,
+  );
 
   const targets = blocksOf(graph, registry, 'modifier').flatMap((mod) =>
-    (registry[mod.type] as ModifierDefinition).params.map((param) => ({ mod, param })),
+    activeParams(registry[mod.type] as ModifierDefinition, mod).map((param) => ({ mod, param })),
   );
 
   return (
@@ -225,12 +448,49 @@ function AxisEditor({ graph, registry, block, engine, dispatch }: EditorProps) {
         </div>
       </fieldset>
 
+      {(binary || settings.press === 'toggle') && (
+        <Choice
+          label="When pressed"
+          value={settings.press}
+          options={[
+            { id: 'hold', label: 'Hold: 1 while held' },
+            { id: 'toggle', label: 'Toggle: each press flips it' },
+          ]}
+          onChange={(press) => set('press', press)}
+        />
+      )}
+
       <Toggle
         label="Flip (1 becomes 0)"
         checked={settings.invert}
-        onChange={(invert) =>
-          dispatch({ type: 'setSetting', id: block.id, key: 'invert', value: invert })
-        }
+        onChange={(invert) => set('invert', invert)}
+      />
+
+      <Choice
+        label="Curve"
+        value={settings.curve}
+        options={CURVES}
+        onChange={(curve) => set('curve', curve)}
+      />
+
+      <SliderField
+        label="Smoothing"
+        min={0}
+        max={0.95}
+        step={0.05}
+        value={settings.smoothing}
+        shown={settings.smoothing === 0 ? 'Off' : String(settings.smoothing)}
+        onChange={(smoothing) => set('smoothing', smoothing)}
+      />
+
+      <Choice
+        label="Steps"
+        value={settings.steps}
+        options={[
+          { id: 0, label: 'Off (smooth)' },
+          ...[2, 3, 4, 5, 6, 8, 10].map((n) => ({ id: n, label: `${n} levels` })),
+        ]}
+        onChange={(steps) => set('steps', steps)}
       />
 
       <fieldset className="field">
@@ -272,11 +532,36 @@ function ModifierEditor({
   dispatch,
 }: EditorProps & { def: ModifierDefinition }) {
   const axes = blocksOf(graph, registry, 'axis');
-  const both = Boolean(def.implementations.pixels && def.implementations.shader);
+  const impl = implementationsOf(def, block);
+  const both = Boolean(impl.pixels && impl.shader);
+  const kindId = useId();
   const shaderAvailable = engine?.shaderAvailable() ?? true;
   const runOn = resolveRunOn(def, block);
   return (
     <>
+      {def.variants && (
+        <div className="field">
+          <label htmlFor={kindId}>{def.variants.label}</label>
+          <select
+            id={kindId}
+            value={variantOf(def, block)?.id}
+            onChange={(event) =>
+              dispatch({
+                type: 'setSetting',
+                id: block.id,
+                key: 'variant',
+                value: event.target.value,
+              })
+            }
+          >
+            {def.variants.options.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {both && (
         <fieldset className="field run-on">
           <legend>Run on</legend>
@@ -302,7 +587,7 @@ function ModifierEditor({
           )}
         </fieldset>
       )}
-      {def.params.map((param) => {
+      {activeParams(def, block).map((param) => {
         const cable = cableInto(graph, { block: block.id, port: param.id });
         const value = paramValue(param, block, undefined);
         return (

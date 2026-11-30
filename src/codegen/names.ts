@@ -17,7 +17,26 @@ const JS_RESERVED = [
 ];
 
 /** Names the generated sketch itself defines, whatever the graph. */
-export const SKETCH_NAMES = ['W', 'H', 'frame', 'gpu'];
+export const SKETCH_NAMES = ['W', 'H', 'frame', 'gpu', 'gpuFrame'];
+
+/**
+ * Endings blocks add to their name for their own variables and functions (`mouse1X`,
+ * `axis1Smooth`, `button1Down`). A name is only used if these don't clash either: a block called
+ * "key" would make `keyPressed`, which p5 calls as an event.
+ */
+export const DERIVED_SUFFIXES = [
+  'X',
+  'Y',
+  'Pressed',
+  'LeftRight',
+  'UpDown',
+  'Value',
+  'Phase',
+  'On',
+  'Was',
+  'Smooth',
+  'Down',
+];
 
 export function reservedNames(): Set<string> {
   return new Set([...JS_RESERVED, ...P5_GLOBALS, ...SKETCH_NAMES]);
@@ -39,10 +58,17 @@ export function uniqueName(label: string, taken: Set<string>): string {
   const base = toIdentifier(label);
   let name = base;
   let n = 1;
-  while (taken.has(name)) {
+  const clashes = (candidate: string) =>
+    taken.has(candidate) || DERIVED_SUFFIXES.some((end) => taken.has(candidate + end));
+  while (clashes(name)) {
     name = `${base}${n}`;
     n += 1;
   }
   taken.add(name);
   return name;
+}
+
+/** A JavaScript string in single quotes, as the sketches write them: 'cat.jpg'. */
+export function jsString(text: string): string {
+  return `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
 }

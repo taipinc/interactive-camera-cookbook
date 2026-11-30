@@ -4,7 +4,11 @@ import { P5_VERSION } from '../p5Version.ts';
 import { cableInto, findBlock } from '../graph/graph.ts';
 import type { BlockInstance, Graph } from '../graph/types.ts';
 import {
+  activeParams,
+  implementationsOf,
   resolveRunOn,
+  shaderVariable,
+  variantOf,
   type CodeLines,
   type CodeSource,
   type ModifierDefinition,
@@ -82,7 +86,7 @@ export function generateSketch(
   // Axes that drive a parameter of a Modifier in the chain, and the Input values they read.
   const axes: BlockInstance[] = [];
   for (const mod of modifiers) {
-    for (const param of modDef(mod).params) {
+    for (const param of activeParams(modDef(mod), mod)) {
       const cable = cableInto(graph, { block: mod.id, port: param.id });
       const axis = cable && findBlock(graph, cable.from.block);
       if (axis && !axes.includes(axis)) axes.push(axis);
@@ -103,20 +107,19 @@ export function generateSketch(
   interface UsedFunction {
     fn: SourceFunction;
     runOn: 'pixels' | 'shader';
-    type: string;
     owners: string[];
   }
   const used = new Map<string, UsedFunction>();
   for (const mod of modifiers) {
     const def = modDef(mod);
     const runOn = resolveRunOn(def, mod);
-    const fn = def.implementations[runOn] as SourceFunction;
-    const entry = used.get(fn.functionName) ?? { fn, runOn, type: def.type, owners: [] };
+    const fn = implementationsOf(def, mod)[runOn] as SourceFunction;
+    const entry = used.get(fn.functionName) ?? { fn, runOn, owners: [] };
     entry.owners.push(mod.id);
     used.set(fn.functionName, entry);
   }
   const shaders = [...used.values()].filter((u) => u.runOn === 'shader');
-  const shaderVar = (u: UsedFunction) => `${u.type}Shader`;
+  const shaderVar = (u: UsedFunction) => shaderVariable(u.fn);
 
   // Names: reserve JS, p5 and sketch names, plus the functions and shader variables in use.
   const taken = reservedNames();
@@ -190,7 +193,9 @@ export function generateSketch(
     for (const u of shaders) w.add(`let ${shaderVar(u)};`, u.owners);
   }
   w.add('');
-  w.add('function setup() {');
+  // Loading a file waits with `await`, which needs an async setup (p5 2.x waits for it).
+  const asyncSetup = parts.some((part) => part.lines.asyncSetup);
+  w.add(asyncSetup ? 'async function setup() {' : 'function setup() {');
   w.add(`  createCanvas(${canvasWidth}, ${canvasHeight});`);
   w.add('  pixelDensity(1);');
   for (const part of parts) w.addAll(part.lines.setup, [part.id], '  ');
@@ -213,6 +218,11 @@ export function generateSketch(
     w.addAll(part.lines.draw, [part.id], '  ');
   });
   w.add('}');
+  for (const part of parts) {
+    if (!part.lines.functions?.length) continue;
+    w.add('');
+    w.addAll(part.lines.functions, [part.id]);
+  }
   for (const u of used.values()) {
     w.add('');
     w.addAll(u.fn.source.trimEnd().split('\n'), u.owners);
@@ -238,7 +248,8 @@ function modifierLines(
 ): CodeLines {
   const args: string[] = [];
   const descriptions: string[] = [];
-  for (const param of def.params) {
+  const params = activeParams(def, block);
+  for (const param of params) {
     const cable = cableInto(graph, { block: block.id, port: param.id });
     const axisName = cable && names[cable.from.block];
     if (axisName) {
@@ -254,23 +265,26 @@ function modifierLines(
   }
   const name = names[block.id] as string;
   const runOn = resolveRunOn(def, block);
+  const impl = implementationsOf(def, block);
+  const kind = variantOf(def, block);
+  const what = kind ? `${kind.label.toLowerCase()}, ` : '';
   if (runOn === 'pixels') {
-    const fn = def.implementations.pixels as SourceFunction;
+    const fn = impl.pixels as SourceFunction;
     return {
       draw: [
-        `// MODIFIER: ${name}, ${descriptions.join(', ')}`,
+        `// MODIFIER: ${name}, ${what}${descriptions.join(', ')}`,
         `${fn.functionName}(frame, ${args.join(', ')});`,
       ],
     };
   }
-  const shader = `${def.type}Shader`;
+  const shader = shaderVariable(impl.shader as SourceFunction);
   return {
     draw: [
-      `// MODIFIER: ${name} on the graphics card, ${descriptions.join(', ')}`,
+      `// MODIFIER: ${name} on the graphics card, ${what}${descriptions.join(', ')}`,
       ...(run.first
         ? ['gpuFrame.set(0, 0, frame);', 'gpu.clear();', 'gpu.image(gpuFrame, -W / 2, -H / 2);']
         : []),
-      ...def.params.map((param, i) => `${shader}.setUniform('${param.id}', ${args[i]});`),
+      ...params.map((param, i) => `${shader}.setUniform('${param.id}', ${args[i]});`),
       `gpu.filter(${shader});`,
       ...(run.last ? ['frame = gpu.get();'] : []),
     ],

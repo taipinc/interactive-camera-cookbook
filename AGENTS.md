@@ -98,8 +98,12 @@ and the generator copies its **source text** into the sketch. So these functions
 The source text must survive the build unchanged, so never use `fn.toString()` (minifiers rewrite
 it). Mechanism: each function is its own plain `.js` file in `src/pixels/` (or `src/shaders/`),
 imported into its definition with Vite's `?raw` suffix. The engine compiles that same text
-(`src/engine/compile.ts`, which passes in the p5 helpers listed in `PIXEL_HELPERS`), and the
-generator copies it. ESLint enforces the style on these folders: one function declaration per
+(`src/engine/compile.ts`, which passes in the helpers listed in `PIXEL_HELPERS`), and the
+generator copies it. The engine's helpers (`plainHelpers`) are exact copies of p5 2.4.0's own
+formulas, not the p5 instance's methods: the module build wraps every p5 method in an argument
+check that made pixel loops several times slower (WebKit: 66 ms vs 10 ms for four blurs), and
+`p5.min.js` has no such wrapper. Copy p5's formula exactly when adding one (same operations, same
+order), or the consistency test fails. ESLint enforces the style on these folders: one function declaration per
 file, no arrow functions, classes, imports or exports, and only the listed p5 names. To allow a
 new p5 helper, add it to both `PIXEL_HELPERS` and the ESLint globals.
 
@@ -116,6 +120,14 @@ A Modifier type provides **one or both** implementations of the same effect:
   before `filter()`. So one shader per type serves every block, like one pixel function. The
   engine builds and applies it; the generator copies its source text. A unit test checks every
   parameter has its `uniformFloat()` line.
+
+**Kinds (variants).** A Modifier can offer several kinds of one effect, chosen in its properties
+(block setting `variant`; first option is the default): Blur has Box, Gaussian, Motion and Zoom;
+Mirror has one per side. Each kind has its own functions (`boxBlur`/`boxBlurFilter`…) and lists
+the parameters it uses; the others are hidden, get no port, and are ignored by the engine and the
+generator (cables into them stay, harmlessly). Use `implementationsOf`, `activeParams` and
+`variantOf` (`src/blocks/types.ts`), never `def.implementations`/`def.params` directly. Every
+Modifier in v1 provides both Pixels and Shader for every kind.
 
 Each effect is **one block type**, never an "X" and an "X (shader)" pair. When a type provides
 both, each block instance has a `runOn: 'pixels' | 'shader'` setting, default `'pixels'`.
@@ -193,7 +205,12 @@ editor serves it (an `index.html` loading `p5.min.js`, then `sketch.js`, global 
 engine runs in the app. Both get the same fake camera (`createCapture` patched to return a
 still image) and the same mouse position, then the working-size `frame` is compared. The still
 images are a generated test pattern, plus the local photo `D757-144.jpg` when present (it is
-git-ignored, so CI uses the pattern only). To cover a new block, add a case to that file.
+git-ignored, so CI uses the pattern only). To cover a new block, add a case to that file. Cases
+can serve files (an Image or Video file feed: a PNG or a recorded WebM of the still image) and
+hold keys down. Pixels-vs-Shader for every kind of every Modifier is `tests/e2e/modifiers.spec.ts`.
+Inputs that read the clock or keys (Oscillator, Keyboard) and every Axis setting combination are
+also checked in unit tests that run the generated lines against the engine
+(`src/blocks/inputs/inputs.test.ts`, `src/blocks/axis/axis.test.ts`).
 
 ### 4b. Code templates and the generator
 
@@ -201,7 +218,12 @@ Feeds, Inputs, Axes and Results carry a `code` template in their definition file
 engine behavior (see `CodeLines` in `src/blocks/types.ts`). Modifiers need none: the generator
 writes their call from the parameters and copies the selected implementation's source. Only
 blocks on the image chain that reaches Results, and the Axes/Inputs driving them, produce code;
-Inputs write only the values in use. `generateSketch` also returns `lineOwners` (for each line,
+Inputs write only the values in use. `CodeLines` can also add named functions after `draw()`
+(a Button's press handler) and ask for `async function setup()` (`asyncSetup`, for
+`await loadImage(...)`). Strings in code are single-quoted (`jsString`). A block's variables are
+its name plus an ending (`mouse1X`, `axis1Smooth`, `button1Down`); `uniqueName` refuses a name
+whose endings would clash (a block called "key" would make `keyPressed`, a p5 event).
+`generateSketch` also returns `lineOwners` (for each line,
 the block ids that produced it; a shared function belongs to every block using it). The Basic
 recipe's output must equal the SPEC.md example exactly (a unit test checks it); if you change
 either, change both. After a p5 upgrade, regenerate the p5 name list:
@@ -209,7 +231,10 @@ either, change both. After a p5 upgrade, regenerate the p5 name list:
 
 ### 5. Edge cases (SPEC: Technical constraints and scope)
 
-Camera denied or missing → clear message + built-in sample image. Unplayable or too-large video
+Camera denied or missing → clear message + built-in sample image (`src/ui/sample.ts`, a scene
+drawn in code; also used for the add menu's examples). Image and Video file feeds keep the file
+only in memory (`src/blocks/feeds/media.ts`); the graph stores its name, and a loaded setup asks
+for the file again. Unplayable or too-large video
 → clear message. Removing a block removes its cables. Loops are refused. A Modifier with no
 input image passes nothing and shows an empty thumbnail. Window resize updates mouse ranges and
 the Axis ranges follow.
@@ -224,6 +249,16 @@ the Axis ranges follow.
 - **The ES module build expects a global `p5`** (e.g. `MediaElement.get()`). `src/engine/p5.ts`
   defines it. The engine imports p5 only through that file.
 - `MediaElement.get()` is missing from p5's TypeScript types (it exists at runtime).
+- **The module build checks the arguments of every p5 call** (friendly errors). The engine turns
+  it off (`p5.disableFriendlyErrors = true` in `src/engine/p5.ts`), matching `p5.min.js`.
+- **Shader uniforms named like GLSL built-ins** (`length`, `distance`…) break the shader. Blur's
+  "length" parameter has the id `trail` for this reason. Strands handles `for` loops with uniform
+  bounds and `if`, and has `exp`, `round`, `mod`, `radians`, `sin`, `cos` and the like.
+- **`keyIsDown` takes key names** in 2.x (`keyIsDown('a')`, `keyIsDown(LEFT_ARROW)` where
+  `LEFT_ARROW` is `'ArrowLeft'`).
+- `createSlider`/`createButton`/`createVideo` put their element in the sketch's parent node; in
+  the engine that is the preview, so Slider and Button controls appear under the picture there,
+  as in the sketch. Muted videos may autoplay; `volume(0)` is not muted (use `elt.muted`).
 - **WebGL keeps one texture per image drawn, forever** (`renderer.textures` is a `Map` keyed by
   the image). Drawing each frame's new `p5.Image` into a WEBGL graphics leaks one texture per
   frame. Always upload through one reused image (`gpuFrame.set(0, 0, frame)`), in the engine and
@@ -236,7 +271,9 @@ the Axis ranges follow.
 
 ## Performance
 
-At least 30 fps at 160×120 with 4 modifiers on a student laptop. Per-frame work (preview,
+At least 30 fps at 160×120 with 4 modifiers on a student laptop (`tests/e2e/speed.speed.ts`
+checks a typical chain with a Gaussian blur). Extreme Pixels settings can fall below that (four
+Gaussian blurs at radius 10: about 24 fps in WebKit); Shader handles them at 60. Per-frame work (preview,
 thumbnails, value readouts) must not go through React re-renders; the engine draws straight into
 canvases that React only mounts (`Engine.setThumbnail`, `Engine.onFrame`). React state holds the
 graph, not per-frame values. Thumbnails are drawn every other frame. Cables are re-measured each

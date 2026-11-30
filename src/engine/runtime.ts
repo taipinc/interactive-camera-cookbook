@@ -4,6 +4,8 @@
 import { cableInto, topologicalOrder } from '../graph/graph.ts';
 import type { BlockInstance, Graph } from '../graph/types.ts';
 import {
+  activeParams,
+  implementationsOf,
   resolveRunOn,
   type BlockDefinition,
   type EngineContext,
@@ -267,7 +269,9 @@ export class Runtime {
       return;
     }
 
-    const values = def.params.map((param) => {
+    const params = activeParams(def, block);
+    const impl = implementationsOf(def, block);
+    const values = params.map((param) => {
       const cable = cableInto(this.graph, { block: block.id, port: param.id });
       const axis = cable ? result.axisValues.get(cable.from.block) : undefined;
       return paramValue(param, block, axis);
@@ -275,7 +279,7 @@ export class Runtime {
 
     let runOn = resolveRunOn(def, block);
     if (runOn === 'shader' && !ctx.shaderAvailable) runOn = 'pixels'; // no WebGL: never break
-    const shader = def.implementations.shader;
+    const shader = impl.shader;
 
     if (runOn === 'shader' && shader) {
       if (onGpu) {
@@ -290,7 +294,7 @@ export class Runtime {
         result.transfers.up += 1;
       }
       const uniforms: Record<string, number> = {};
-      def.params.forEach((param, i) => (uniforms[param.id] = values[i] as number));
+      params.forEach((param, i) => (uniforms[param.id] = values[i] as number));
       ctx.gpu.filter(shader, uniforms);
       result.images.delete(block.id);
       result.gpuOnly = block.id;
@@ -304,7 +308,7 @@ export class Runtime {
     const input = this.upstreamImage(block.id, result) as EngineImage;
     state.out ??= ctx.createImage();
     ctx.copyInto(input, state.out);
-    if (def.implementations.pixels) ctx.runPixels(def.implementations.pixels, state.out, values);
+    if (impl.pixels) ctx.runPixels(impl.pixels, state.out, values);
     result.images.set(block.id, state.out);
     this.thumbnail(ctx, block.id, state.out);
   }

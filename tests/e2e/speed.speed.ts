@@ -82,3 +82,50 @@ test('two or more Shader steps in a row run faster than the same chain on Pixels
   expect(shader.transfers).toEqual({ up: 1, down: 0 }); // up once; Results draws from the GPU
   expect(shader.ms).toBeLessThan(pixels.ms);
 });
+
+test('four Modifiers on Pixels at 160 by 120 leave time for 30 frames a second', async ({
+  page,
+}) => {
+  await openApp(page);
+  await page.evaluate(FAKE_CAMERA);
+  // A typical chain, including a blur (the heaviest kind), at default settings.
+  const mods = [
+    { type: 'brightnessContrast' },
+    { type: 'posterize' },
+    { type: 'mirror' },
+    { type: 'blur', settings: { variant: 'gaussian' } },
+  ];
+  await page.evaluate((mods) => {
+    const c = (window as any).__cookbook;
+    c.engine.destroy();
+    const host = document.createElement('div');
+    host.id = 'test-engine';
+    document.body.prepend(host);
+    const pixels: number[] = [];
+    for (let i = 0; i < 160 * 120; i++) pixels.push(i % 256, (i >> 8) % 256, (i * 7) % 256, 255);
+    (window as any).installFakeCamera(pixels, 160, 120);
+    const ids = ['webcam1', ...mods.map((_m, i) => `mod${i + 1}`), 'results'];
+    const graph = {
+      schemaVersion: 1,
+      settings: { workingWidth: 160, workingHeight: 120 },
+      blocks: [
+        { id: 'webcam1', type: 'webcam', label: 'webcam1' },
+        ...mods.map((m, i) => ({ id: `mod${i + 1}`, label: `mod${i + 1}`, ...m })),
+        { id: 'results', type: 'results', label: 'results' },
+      ],
+      cables: ids.slice(1).map((to, i) => ({
+        from: { block: ids[i], port: 'image' },
+        to: { block: to, port: 'image' },
+      })),
+    };
+    c.testEngine = new c.Engine(host, c.loadGraph(graph, c.registry).value, c.registry, {
+      canvasWidth: 640,
+      canvasHeight: 480,
+    });
+  }, mods);
+  await expect.poll(() => hook(page, 'return c.testEngine.stats().frames;')).toBeGreaterThan(90);
+  // The work each frame (an average), against the 33 ms a 30 fps frame allows.
+  const ms = (await hook(page, 'return c.testEngine.stats().frameMs;')) as number;
+  expect(ms).toBeLessThan(33);
+  expect(await hook(page, 'return c.testEngine.stats().fps;')).toBeGreaterThan(30);
+});

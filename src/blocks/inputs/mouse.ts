@@ -9,7 +9,7 @@ export const mouse: InputDefinition<null> = {
   outputs: [
     { id: 'x', cable: 'value', signal: 'raw' },
     { id: 'y', cable: 'value', signal: 'raw' },
-    { id: 'pressed', cable: 'value', signal: 'raw' },
+    { id: 'pressed', cable: 'value', signal: 'raw', binary: true },
   ],
   setup() {
     return null;

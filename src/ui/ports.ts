@@ -2,7 +2,9 @@
 // Pure functions, unit-tested in ports.test.ts.
 import { canConnect, cableInto, findBlock } from '../graph/graph.ts';
 import type { Graph, PortRef } from '../graph/types.ts';
+import type { BlockInstance } from '../graph/types.ts';
 import {
+  activeParams,
   inputPorts,
   type BlockDefinition,
   type CableKind,
@@ -29,12 +31,18 @@ export interface PortSpec {
  * Images flow down through the Modifiers column (in at the top, out at the bottom) and enter
  * Results from the left. Values flow left to right: out on the right, in on the left.
  */
-export function portsOf(def: BlockDefinition): PortSpec[] {
+export function portsOf(def: BlockDefinition, block?: BlockInstance): PortSpec[] {
   const ports: PortSpec[] = [];
   const spread = (i: number, n: number, from = 0.5, to = 0.5) =>
     n === 1 ? (from + to) / 2 : from + ((to - from) * i) / (n - 1);
 
-  const ins = inputPorts(def);
+  // A Modifier shows ports only for the parameters its chosen kind uses (Blur: Motion has
+  // length and angle, Box has radius). Cables into hidden ports stay but are ignored.
+  const active =
+    def.component === 'modifier' && block ? activeParams(def, block).map((p) => p.id) : null;
+  const ins = inputPorts(def).filter(
+    (p) => p.cable === 'image' || !active || active.includes(p.id),
+  );
   const valueIns = ins.filter((p) => p.cable === 'value');
   for (const port of ins) {
     if (port.cable === 'image') {

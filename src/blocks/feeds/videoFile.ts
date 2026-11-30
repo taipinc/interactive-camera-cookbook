@@ -1,0 +1,99 @@
+import { jsString } from '../../codegen/names.ts';
+import type p5 from 'p5';
+import type { BlockInstance } from '../../graph/types.ts';
+import type { EngineImage, FeedDefinition } from '../types.ts';
+import { fileNameOf, mediaFile } from './media.ts';
+
+export interface VideoSettings {
+  loop: boolean;
+  /** Playback speed: 1 is normal. */
+  speed: number;
+}
+
+export const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
+
+export function readVideoSettings(block: BlockInstance): VideoSettings {
+  const s = block.settings ?? {};
+  return {
+    loop: s.loop !== false,
+    speed: typeof s.speed === 'number' && SPEEDS.includes(s.speed) ? s.speed : 1,
+  };
+}
+
+interface VideoFileState {
+  url: string | null;
+  video: p5.MediaElement | null;
+  playing: string;
+}
+
+function isReady(video: p5.MediaElement): boolean {
+  const elt = video.elt as HTMLVideoElement;
+  return elt.readyState >= 2 && elt.videoWidth > 0;
+}
+
+export const videoFile: FeedDefinition<VideoFileState> = {
+  type: 'videoFile',
+  component: 'feed',
+  name: 'Video file',
+  description: 'A video from your computer',
+  inputs: [],
+  outputs: [{ id: 'image', cable: 'image' }],
+  setup() {
+    return { url: null, video: null, playing: '' };
+  },
+  update(ctx, state, block) {
+    const url = mediaFile(block.id)?.url ?? null;
+    if (url !== state.url) {
+      state.video?.remove();
+      state.video = null;
+      state.playing = '';
+      state.url = url;
+      if (url) {
+        const video = ctx.p.createVideo(url);
+        (video.elt as HTMLVideoElement).muted = true; // muted videos may play on their own
+        (video.elt as HTMLVideoElement).playsInline = true;
+        video.size(ctx.width, ctx.height);
+        video.hide();
+        state.video = video;
+      }
+    }
+    const video = state.video;
+    if (!video) return null;
+    const { loop, speed } = readVideoSettings(block);
+    const wanted = `${loop}:${speed}`;
+    if (state.playing !== wanted) {
+      if (loop) video.loop();
+      else {
+        video.noLoop();
+        video.play();
+      }
+      video.speed(speed);
+      state.playing = wanted;
+    }
+    if (!isReady(video)) return null;
+    return (video as unknown as { get(): EngineImage }).get();
+  },
+  teardown(state) {
+    state.video?.remove();
+  },
+  code(name, block) {
+    const file = fileNameOf(block.settings, 'video.mp4');
+    const { loop, speed } = readVideoSettings(block);
+    const how = [loop ? 'looping' : 'playing once', speed === 1 ? '' : `at ${speed} times speed`]
+      .filter(Boolean)
+      .join(', ');
+    return {
+      globals: [`let ${name};`],
+      setup: [
+        `// FEED: ${name}, the video in ${file} (add the file to your sketch first), ${how}`,
+        `${name} = createVideo(${jsString(file)});`,
+        `${name}.size(W, H);`,
+        `${name}.elt.muted = true; // muted videos are allowed to start on their own`,
+        loop ? `${name}.loop();` : `${name}.play();`,
+        ...(speed === 1 ? [] : [`${name}.speed(${speed});`]),
+        `${name}.hide();`,
+      ],
+      draw: ["// FEED: take this frame's picture from the video", `frame = ${name}.get();`],
+    };
+  },
+};

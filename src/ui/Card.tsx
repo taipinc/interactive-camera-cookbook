@@ -91,7 +91,7 @@ export function Card({
         <Readout engine={engine} blockId={block.id} def={def} />
       )}
       {summary && <span className="card-value">{summary}</span>}
-      {portsOf(def).map((port) => (
+      {portsOf(def, block).map((port) => (
         <Port
           key={`${port.direction}:${port.id}`}
           blockId={block.id}

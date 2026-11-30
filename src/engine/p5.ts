@@ -9,4 +9,9 @@ import p5 from 'p5';
 const scope = globalThis as unknown as { p5?: typeof p5 };
 scope.p5 ??= p5;
 
+// The module build checks the arguments of every p5 call ("friendly errors"); p5.min.js, which
+// students use, doesn't. Off here too: it would make pixel loops calling floor() or constrain()
+// several times slower than in the student's sketch.
+(p5 as unknown as { disableFriendlyErrors: boolean }).disableFriendlyErrors = true;
+
 export default p5;

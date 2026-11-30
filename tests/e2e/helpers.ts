@@ -49,7 +49,7 @@ window.installFakeCamera = function (pixels, w, h) {
   p5.prototype.createCapture = function () {
     var inst = this;
     var still = null;
-    var options = Array.prototype.find.call(arguments, function (a) { return a && typeof a === 'object'; });
+    var options = Array.prototype.find.call(arguments, function (a) { return a && typeof a === 'object' && 'flipped' in a; });
     return {
       flipped: Boolean(options && options.flipped),
       elt: { readyState: 4, videoWidth: w, srcObject: null },
@@ -80,3 +80,20 @@ window.installFakeCamera = function (pixels, w, h) {
     };
   };
 };`;
+
+/** Gradients, hard edges, a checkerboard and pure color patches. */
+export function testPattern(W = 160, H = 120): number[] {
+  const px: number[] = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let r = Math.round((x * 255) / (W - 1));
+      let g = Math.round((y * 255) / (H - 1));
+      let b = ((x >> 3) + (y >> 3)) % 2 ? 230 : 20;
+      if (x < 20 && y < 20) [r, g, b] = [255, 0, 0];
+      if (x >= 140 && y >= 100) [r, g, b] = [0, 0, 255];
+      if (x >= 70 && x < 90 && y >= 50 && y < 70) [r, g, b] = [255, 255, 255];
+      px.push(r, g, b, 255);
+    }
+  }
+  return px;
+}

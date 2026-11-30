@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BlockDefinition } from '../blocks/types.ts';
+import { Example } from './Example.tsx';
 
 interface Props {
   definitions: BlockDefinition[];
@@ -50,8 +51,11 @@ export function AddMenu({ definitions, columnName, onAdd }: Props) {
                   setOpen(false);
                 }}
               >
-                <span className="add-name">{def.name}</span>
-                <span className="add-description">{def.description}</span>
+                <Example def={def} />
+                <span className="add-text">
+                  <span className="add-name">{def.name}</span>
+                  <span className="add-description">{def.description}</span>
+                </span>
               </button>
             </li>
           ))}

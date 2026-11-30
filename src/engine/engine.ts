@@ -3,12 +3,7 @@
 import p5 from './p5.ts';
 import type { Graph } from '../graph/types.ts';
 import type { EngineDrawable, EngineImage, Registry, SourceFunction } from '../blocks/types.ts';
-import {
-  compileFunction,
-  PIXEL_HELPERS,
-  type CompiledFunction,
-  type PixelHelpers,
-} from './compile.ts';
+import { compileFunction, plainHelpers, type CompiledFunction } from './compile.ts';
 import { buildFilterShaderFromSource } from './strands.ts';
 import { Runtime, type FrameResult, type FrameServices, type GpuServices } from './runtime.ts';
 
@@ -202,9 +197,7 @@ export function hasWebGL(): boolean {
 }
 
 function createServices(p: p5, width: number, height: number): FrameServices {
-  const helpers = Object.fromEntries(
-    PIXEL_HELPERS.map((name) => [name, (p[name] as (...args: number[]) => number).bind(p)]),
-  ) as PixelHelpers;
+  const helpers = plainHelpers; // exact copies of p5's helpers, without its argument checks
   const compiled = new Map<string, CompiledFunction>();
   const shaders = new Map<string, p5.Shader>();
   // Shader steps run inside a framebuffer on a WEBGL graphics: filtering a framebuffer reads
