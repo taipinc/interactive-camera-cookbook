@@ -103,6 +103,8 @@ function makeStubs(log: string[]) {
 }
 
 function makeServices(log: string[]): FrameServices {
+  // The fake GPU surface: a FakeImage that Shader steps add to.
+  const surface: FakeImage = { name: 'gpu', ops: [] };
   return {
     p: {} as FrameServices['p'],
     width: 160,
@@ -116,9 +118,27 @@ function makeServices(log: string[]): FrameServices {
       (image as unknown as FakeImage).ops.push(`${fn.functionName}:${args.join(',')}`);
     },
     shaderAvailable: true,
-    runShader: (fn, image, uniforms) => {
-      log.push(`mod ${fn.functionName}(${JSON.stringify(uniforms)})`);
-      (image as unknown as FakeImage).ops.push(`${fn.functionName}`);
+    runShader: () => {
+      throw new Error('the runtime uses gpu.* directly');
+    },
+    gpu: {
+      upload: (image) => {
+        log.push('gpu upload');
+        surface.ops = [...(image as unknown as FakeImage).ops];
+        return true;
+      },
+      filter: (fn, uniforms) => {
+        log.push(`mod ${fn.functionName}(${JSON.stringify(uniforms)})`);
+        surface.ops.push(fn.functionName);
+      },
+      surface: () => {
+        log.push('gpu surface');
+        return { ...surface, ops: [...surface.ops] } as unknown as EngineImage;
+      },
+      download: (target) => {
+        log.push('gpu download');
+        (target as unknown as FakeImage).ops = [...surface.ops];
+      },
     },
   };
 }
@@ -179,6 +199,84 @@ describe('Runtime frame order', () => {
     runtime.frame(services);
     expect(log).toContain('mod modShader({"size":7})');
     expect(log.at(-1)).toBe('results modPixels:5,modShader');
+  });
+
+  it('keeps consecutive Shader steps on the GPU, and Results draws from it', () => {
+    const { log, runtime, services } = setup();
+    const graph = chainGraph();
+    graph.blocks = graph.blocks.map((b) =>
+      b.id.startsWith('mod') ? { ...b, settings: { runOn: 'shader' } } : b,
+    );
+    runtime.sync(graph, services);
+    const result = runtime.frame(services);
+    expect(log.filter((l) => l.startsWith('gpu'))).toEqual(['gpu upload', 'gpu surface']);
+    expect(result.transfers).toEqual({ up: 1, down: 0 });
+    expect(log.at(-1)).toBe('results modShader,modShader');
+  });
+
+  it('brings the image back to the CPU only before a Pixels step', () => {
+    const { log, runtime, services } = setup();
+    const graph = chainGraph();
+    graph.blocks = graph.blocks.map((b) =>
+      b.id === 'modA' ? { ...b, settings: { runOn: 'shader' } } : b,
+    );
+    runtime.sync(graph, services);
+    const result = runtime.frame(services);
+    expect(result.transfers).toEqual({ up: 1, down: 1 });
+    expect(result.gpuOnly).toBeNull();
+    expect(log.at(-1)).toBe('results modShader,modPixels:7');
+  });
+
+  it('saves a GPU image that another block also takes before filtering it again', () => {
+    const { runtime, services } = setup();
+    const graph = chainGraph();
+    graph.blocks = [
+      ...graph.blocks.map((b) =>
+        b.id.startsWith('mod') ? { ...b, settings: { runOn: 'shader' } } : b,
+      ),
+      { id: 'modC', type: 'mod', label: 'modC' },
+    ];
+    graph.cables.push({
+      from: { block: 'modA', port: 'image' },
+      to: { block: 'modC', port: 'image' },
+    });
+    runtime.sync(graph, services);
+    const result = runtime.frame(services);
+    const modC = result.images.get('modC') as unknown as FakeImage;
+    expect(modC.ops).toEqual(['modShader', 'modPixels:3']);
+  });
+
+  it('draws thumbnails of each output as it is made', () => {
+    const { runtime, services } = setup();
+    const seen: string[] = [];
+    runtime.frame({
+      ...services,
+      thumbnails: {
+        wants: (id) => id !== 'modA',
+        draw: (id, image) => seen.push(`${id}:${(image as unknown as FakeImage).ops.join(',')}`),
+      },
+    });
+    expect(seen).toEqual(['feed1:', 'modB:modPixels:5,modPixels:7']);
+  });
+
+  it('draws Shader thumbnails from the GPU, never bringing the image back', () => {
+    const { log, runtime, services } = setup();
+    const graph = chainGraph();
+    graph.blocks = graph.blocks.map((b) =>
+      b.id.startsWith('mod') ? { ...b, settings: { runOn: 'shader' } } : b,
+    );
+    runtime.sync(graph, services);
+    const seen: string[] = [];
+    const result = runtime.frame({
+      ...services,
+      thumbnails: {
+        wants: () => true,
+        draw: (id, image) => seen.push(`${id}:${(image as unknown as FakeImage).ops.join(',')}`),
+      },
+    });
+    expect(seen).toEqual(['feed1:', 'modA:modShader', 'modB:modShader,modShader']);
+    expect(log.filter((l) => l === 'gpu upload')).toHaveLength(1);
+    expect(result.transfers).toEqual({ up: 1, down: 0 });
   });
 
   it('runs Shader Modifiers on Pixels when the browser has no WebGL', () => {

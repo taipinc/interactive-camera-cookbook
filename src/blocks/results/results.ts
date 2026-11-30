@@ -17,6 +17,14 @@ export const results: ResultsDefinition = {
   draw(ctx, image) {
     const { p } = ctx;
     p.background(0);
-    if (image) p.image(image, 0, 0, p.width, p.height);
+    if (!image) return;
+    // The GPU surface (a WEBGL graphics) shows its picture on `elt`; p5's 2D image() would
+    // read its unused `canvas` instead, so draw that one directly.
+    const elt = (image as { elt?: unknown }).elt;
+    if (elt instanceof HTMLCanvasElement) {
+      (p.drawingContext as CanvasRenderingContext2D).drawImage(elt, 0, 0, p.width, p.height);
+    } else {
+      p.image(image, 0, 0, p.width, p.height);
+    }
   },
 };

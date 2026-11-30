@@ -6,6 +6,7 @@ import p5 from './engine/p5.ts';
 import { loadGraph } from './graph/graph.ts';
 import type { Graph } from './graph/types.ts';
 import basic from './recipes/basic.json';
+import { CableLayer } from './ui/CableLayer.tsx';
 import { Column } from './ui/Column.tsx';
 import { createReducer, type BoardState } from './ui/model.ts';
 import { Properties } from './ui/Properties.tsx';
@@ -13,6 +14,18 @@ import { ResultsNode } from './ui/ResultsNode.tsx';
 import './ui/board.css';
 
 const reduce = createReducer(registry);
+const ANIMATE_KEY = 'cookbook.cableMotion';
+
+/** Cable motion is on unless the viewer turned it off or prefers reduced motion. */
+function initialAnimate(): boolean {
+  try {
+    const saved = localStorage.getItem(ANIMATE_KEY);
+    if (saved !== null) return saved === 'true';
+  } catch {
+    // Storage can be blocked: fall through to the default.
+  }
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
 
 function initialState(): BoardState {
   const loaded = loadGraph(structuredClone(basic), registry);
@@ -24,6 +37,8 @@ export function App() {
   const [state, dispatch] = useReducer(reduce, undefined, initialState);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [showCode, setShowCode] = useState(false);
+  const [animate, setAnimate] = useState(initialAnimate);
+  const board = useRef<HTMLDivElement>(null);
   const { graph, selected } = state;
   const results = graph.blocks.find((b) => registry[b.type]?.component === 'results');
   const code = useMemo(
@@ -53,13 +68,24 @@ export function App() {
   const onEngine = useCallback((created: Engine | null) => setEngine(created), []);
   const select = (id: string) => dispatch({ type: 'select', id });
   const add = (blockType: string) => dispatch({ type: 'add', blockType });
-  const columnProps = { graph, registry, selected, onSelect: select, onAdd: add };
+  const columnProps = { graph, registry, engine, selected, onSelect: select, onAdd: add };
+  const toggleAnimate = () => {
+    setAnimate(!animate);
+    try {
+      localStorage.setItem(ANIMATE_KEY, String(!animate));
+    } catch {
+      // Storage can be blocked; the choice then lasts until reload.
+    }
+  };
 
   return (
     <div className="app">
       <header className="topbar">
         <h1 className="app-title">Interactive Camera Cookbook</h1>
         <div className="topbar-actions">
+          <button type="button" aria-pressed={animate} onClick={toggleAnimate}>
+            Cable motion
+          </button>
           <button type="button" aria-pressed={showCode} onClick={() => setShowCode(!showCode)}>
             {showCode ? 'Hide code' : 'Show code'}
           </button>
@@ -69,12 +95,25 @@ export function App() {
         </div>
       </header>
       <main className="workspace">
-        <div className="board">
+        <div className="board" ref={board}>
+          <CableLayer
+            graph={graph}
+            registry={registry}
+            board={board}
+            animate={animate}
+            dispatch={dispatch}
+          />
           <Column component="feed" title="Feed" {...columnProps} />
           <Column component="input" title="Input" {...columnProps} />
           <Column component="axis" title="Axis" {...columnProps} />
-          <Column component="modifier" title="Modifiers" {...columnProps} />
+          <Column
+            component="modifier"
+            title="Modifiers"
+            {...columnProps}
+            onMove={(id, index) => dispatch({ type: 'move', id, index })}
+          />
           <ResultsNode
+            blockId={results?.id ?? null}
             graph={graph}
             registry={registry}
             selected={Boolean(results && selected === results.id)}

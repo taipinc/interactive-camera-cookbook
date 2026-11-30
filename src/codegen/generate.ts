@@ -161,9 +161,14 @@ export function generateSketch(
       parts.push({ id: feed.id, lines: def.code(names[feed.id] as string, feed) });
     }
   }
-  for (const mod of modifiers) {
-    parts.push({ id: mod.id, lines: modifierLines(graph, mod, modDef(mod), names) });
-  }
+  // Consecutive Shader steps share the GPU: the image goes up before the first and comes
+  // back after the last, not around every step.
+  const onShader = (mod: BlockInstance | undefined) =>
+    mod !== undefined && resolveRunOn(modDef(mod), mod) === 'shader';
+  modifiers.forEach((mod, i) => {
+    const run = { first: !onShader(modifiers[i - 1]), last: !onShader(modifiers[i + 1]) };
+    parts.push({ id: mod.id, lines: modifierLines(graph, mod, modDef(mod), names, run) });
+  });
   if (results) {
     const def = registry[results.type];
     if (def?.component === 'results') {
@@ -181,6 +186,7 @@ export function generateSketch(
   if (feed) w.add('let frame; // the image passed from modifier to modifier');
   if (shaders.length > 0) {
     w.add('let gpu; // a drawing surface on the graphics card, where shaders run');
+    w.add('let gpuFrame; // one image reused to send each frame to the graphics card');
     for (const u of shaders) w.add(`let ${shaderVar(u)};`, u.owners);
   }
   w.add('');
@@ -193,6 +199,7 @@ export function generateSketch(
     w.add('  // MODIFIERS: set up the graphics card and build each shader once', owners);
     w.add('  gpu = createGraphics(W, H, WEBGL);', owners);
     w.add('  gpu.pixelDensity(1);', owners);
+    w.add('  gpuFrame = createImage(W, H);', owners);
     for (const u of shaders) {
       w.add(`  ${shaderVar(u)} = gpu.buildFilterShader(${u.fn.functionName});`, u.owners);
     }
@@ -218,12 +225,16 @@ export function generateSketch(
   };
 }
 
-/** The lines for one Modifier: its comment, then its call (Pixels) or shader steps (Shader). */
+/**
+ * The lines for one Modifier: its comment, then its call (Pixels) or shader steps (Shader).
+ * `run` says whether this Shader step starts or ends a run of Shader steps.
+ */
 function modifierLines(
   graph: Graph,
   block: BlockInstance,
   def: ModifierDefinition,
   names: Record<string, string>,
+  run: { first: boolean; last: boolean },
 ): CodeLines {
   const args: string[] = [];
   const descriptions: string[] = [];
@@ -256,11 +267,12 @@ function modifierLines(
   return {
     draw: [
       `// MODIFIER: ${name} on the graphics card, ${descriptions.join(', ')}`,
-      'gpu.clear();',
-      'gpu.image(frame, -W / 2, -H / 2);',
+      ...(run.first
+        ? ['gpuFrame.set(0, 0, frame);', 'gpu.clear();', 'gpu.image(gpuFrame, -W / 2, -H / 2);']
+        : []),
       ...def.params.map((param, i) => `${shader}.setUniform('${param.id}', ${args[i]});`),
       `gpu.filter(${shader});`,
-      'frame = gpu.get();',
+      ...(run.last ? ['frame = gpu.get();'] : []),
     ],
   };
 }

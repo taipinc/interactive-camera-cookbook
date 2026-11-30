@@ -86,6 +86,36 @@ describe('generateSketch', () => {
     expect(shader).toContain("invertShader.setUniform('amount', 0.7);");
   });
 
+  it('moves the image to the GPU once for consecutive Shader steps', () => {
+    const graph = withInvert({ runOn: 'shader' }, { amount: 0.5 });
+    graph.blocks.splice(-1, 0, {
+      id: 'invert2',
+      type: 'invert',
+      label: 'invert2',
+      settings: { runOn: 'shader' },
+    });
+    graph.cables = graph.cables.filter((c) => c.to.block !== 'results');
+    graph.cables.push(
+      { from: { block: 'invert1', port: 'image' }, to: { block: 'invert2', port: 'image' } },
+      { from: { block: 'invert2', port: 'image' }, to: { block: 'results', port: 'image' } },
+    );
+    const { code } = generateSketch(graph, registry);
+    expect(code.match(/gpu\.image\(gpuFrame/g)).toHaveLength(1);
+    expect(code.match(/frame = gpu\.get\(\);/g)).toHaveLength(1);
+    expect(code).toContain(
+      [
+        "  invertShader.setUniform('amount', 0.5);",
+        '  gpu.filter(invertShader);',
+        '',
+        '  // MODIFIER: invert2 on the graphics card, amount 1',
+        "  invertShader.setUniform('amount', 1);",
+        '  gpu.filter(invertShader);',
+        '  frame = gpu.get();',
+      ].join('\n'),
+    );
+    expect(() => new Function(code)).not.toThrow();
+  });
+
   it('writes the Webcam mirrored unless mirror is off', () => {
     const graph = setBlock(basicGraph(), 'webcam1', { settings: { mirror: false } });
     const { code } = generateSketch(graph, registry);

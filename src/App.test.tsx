@@ -7,13 +7,17 @@ vi.mock('./engine/engine.ts', () => ({
     setGraph() {}
     destroy() {}
     stats() {
-      return { fps: 0, frames: 0, setupCounts: {} };
+      return { fps: 0, frames: 0, frameMs: 0, setupCounts: {} };
     }
     lastFrame() {
       return null;
     }
     shaderAvailable() {
       return true;
+    }
+    setThumbnail() {}
+    onFrame() {
+      return () => {};
     }
   },
 }));

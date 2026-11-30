@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import basic from '../../src/recipes/basic.json' with { type: 'json' };
-import { openApp, webGLAvailable } from './helpers.ts';
+import { FAKE_CAMERA, openApp, webGLAvailable } from './helpers.ts';
 
 // Consistency test (SPEC: "Consistency check"): the preview engine and the generated sketch
 // run on the same still image, and their output pixels are compared. Pixels Modifiers must
@@ -35,44 +35,6 @@ function testPattern(): number[] {
   }
   return px;
 }
-
-/** Installs a fake camera on p5: createCapture returns an object serving the still image. */
-const FAKE_CAMERA = `
-window.installFakeCamera = function (pixels, w, h) {
-  p5.prototype.createCapture = function () {
-    var inst = this;
-    var still = null;
-    var options = Array.prototype.find.call(arguments, function (a) { return a && typeof a === 'object'; });
-    return {
-      flipped: Boolean(options && options.flipped),
-      elt: { readyState: 4, videoWidth: w, srcObject: null },
-      size: function () {},
-      hide: function () {},
-      remove: function () {},
-      get: function () {
-        if (!still) {
-          still = inst.createImage(w, h);
-          still.loadPixels();
-          for (var i = 0; i < pixels.length; i++) still.pixels[i] = pixels[i];
-          still.updatePixels();
-        }
-        var copy = still.get();
-        if (this.flipped) {
-          copy.loadPixels();
-          for (var y = 0; y < h; y++) {
-            for (var x = 0; x < w; x++) {
-              var a = (x + y * w) * 4;
-              var b = (w - 1 - x + y * w) * 4;
-              for (var k = 0; k < 4; k++) copy.pixels[a + k] = still.pixels[b + k];
-            }
-          }
-          copy.updatePixels();
-        }
-        return copy;
-      },
-    };
-  };
-};`;
 
 // ---- graphs: together they use every block type, both Run on choices, and Axis settings ----
 
@@ -122,6 +84,27 @@ const cases: { name: string; graph: Graph; shader: boolean }[] = [
         type: 'invert',
         label: 'invert1',
         params: { amount: 0.7 },
+        settings: { runOn: 'shader' },
+      },
+    ]),
+    shader: true,
+  },
+  {
+    name: 'Pixelate, then two Inverts in a row on Shader (stay on the GPU)',
+    graph: chain([
+      { id: 'pixelate1', type: 'pixelate', label: 'pixelate1', cablesIn: [['axis1', 'size']] },
+      {
+        id: 'invert1',
+        type: 'invert',
+        label: 'invert1',
+        params: { amount: 0.3 },
+        settings: { runOn: 'shader' },
+      },
+      {
+        id: 'invert2',
+        type: 'invert',
+        label: 'invert2',
+        params: { amount: 0.6 },
         settings: { runOn: 'shader' },
       },
     ]),
@@ -225,7 +208,7 @@ async function runEngine(page: Page, graph: Graph, pixels: number[], mouse: [num
     const engine = (window as any).__cookbook.testEngine;
     const last = graph.cables.find((c: any) => c.to.block === 'results')!.from.block;
     const frame = engine.lastFrame();
-    const img = frame.images.get(last);
+    const img = engine.readImage(last); // brings a GPU-only image back to the CPU
     img.loadPixels();
     const m = frame.inputValues.get('mouse1');
     return { pixels: Array.from(img.pixels as Uint8ClampedArray), mouse: [m.x, m.y] };
@@ -265,8 +248,13 @@ async function runSketch(page: Page, code: string, pixels: number[], mouse: [num
     mouse,
     async () => (await page.evaluate('[mouseX, mouseY]')) as number[],
   );
+  // GPU textures held by the sketch must not grow frame after frame (p5 keeps one per image).
+  const textures = "typeof gpu === 'undefined' ? 0 : gpu._renderer.textures.size";
   const start = (await page.evaluate('frameCount')) as number;
   await expect.poll(() => page.evaluate('frameCount')).toBeGreaterThan(start + 3);
+  const texturesBefore = await page.evaluate(textures);
+  await expect.poll(() => page.evaluate('frameCount')).toBeGreaterThan(start + 20);
+  expect(await page.evaluate(textures), 'GPU textures stay the same').toBe(texturesBefore);
   const result = (await page.evaluate(
     'noLoop(); frame.loadPixels(); ({ pixels: Array.from(frame.pixels), mouse: [mouseX, mouseY] })',
   )) as { pixels: number[]; mouse: number[] };

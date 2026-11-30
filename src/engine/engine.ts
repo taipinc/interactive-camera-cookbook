@@ -2,7 +2,7 @@
 // React; the engine draws straight into its own canvas.
 import p5 from './p5.ts';
 import type { Graph } from '../graph/types.ts';
-import type { EngineImage, Registry, SourceFunction } from '../blocks/types.ts';
+import type { EngineDrawable, EngineImage, Registry, SourceFunction } from '../blocks/types.ts';
 import {
   compileFunction,
   PIXEL_HELPERS,
@@ -10,7 +10,7 @@ import {
   type PixelHelpers,
 } from './compile.ts';
 import { buildFilterShaderFromSource } from './strands.ts';
-import { Runtime, type FrameResult, type FrameServices } from './runtime.ts';
+import { Runtime, type FrameResult, type FrameServices, type GpuServices } from './runtime.ts';
 
 export interface EngineOptions {
   canvasWidth: number;
@@ -20,8 +20,13 @@ export interface EngineOptions {
 export interface EngineStats {
   fps: number;
   frames: number;
+  /** Average time one frame of block work takes, in milliseconds. */
+  frameMs: number;
   setupCounts: Record<string, number>;
 }
+
+/** Called after every frame with what it computed. */
+export type FrameListener = (result: FrameResult) => void;
 
 export class Engine {
   private readonly runtime: Runtime;
@@ -33,18 +38,29 @@ export class Engine {
   private frames = 0;
   private fpsWindowStart = 0;
   private fpsWindowFrames = 0;
+  private frameMs = 0;
+  private destroyed = false;
   private lastResult: FrameResult | null = null;
+  private readonly thumbnails = new Map<string, HTMLCanvasElement>();
+  private readonly listeners = new Set<FrameListener>();
+  private readonly drawn = new Set<string>();
 
   constructor(parent: HTMLElement, graph: Graph, registry: Registry, options: EngineOptions) {
     this.runtime = new Runtime(registry);
     this.graph = graph;
     this.instance = new p5((p: p5) => {
       p.setup = () => {
+        // p5 2.x starts asynchronously, and remove() before that doesn't stop it (React's dev
+        // mode mounts and unmounts once right away). Stop here instead.
+        if (this.destroyed) return p.remove();
         p.createCanvas(options.canvasWidth, options.canvasHeight);
         p.pixelDensity(1);
         this.applyGraph();
       };
-      p.draw = () => this.drawFrame();
+      p.draw = () => {
+        if (this.destroyed) return p.remove();
+        this.drawFrame();
+      };
     }, parent);
   }
 
@@ -58,8 +74,33 @@ export class Engine {
     return {
       fps: this.fps,
       frames: this.frames,
+      frameMs: this.frameMs,
       setupCounts: Object.fromEntries(this.runtime.setupCounts),
     };
+  }
+
+  /** Draw a block's output into `canvas` every other frame (null stops it). */
+  setThumbnail(blockId: string, canvas: HTMLCanvasElement | null): void {
+    if (canvas) this.thumbnails.set(blockId, canvas);
+    else this.thumbnails.delete(blockId);
+  }
+
+  /** Subscribe to every frame's result (for live readouts). Returns an unsubscribe function. */
+  onFrame(listener: FrameListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** A block's image from the last frame, brought back from the GPU if needed. For tests. */
+  readImage(blockId: string): EngineImage | null {
+    const result = this.lastResult;
+    if (!result || !this.services) return null;
+    if (result.gpuOnly === blockId) {
+      const image = this.services.createImage();
+      this.services.gpu.download(image);
+      return image;
+    }
+    return result.images.get(blockId) ?? null;
   }
 
   /** The values and images computed in the last frame. */
@@ -78,6 +119,7 @@ export class Engine {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.runtime.destroy();
     this.instance.remove();
   }
@@ -96,9 +138,16 @@ export class Engine {
 
   private drawFrame(): void {
     if (!this.services) return;
+    const drawThumbnails = this.thumbnails.size > 0 && this.frames % 2 === 0;
+    this.services.thumbnails = drawThumbnails ? this.thumbnailSink : undefined;
+    const started = performance.now();
     this.lastResult = this.runtime.frame(this.services);
-    this.frames += 1;
     const now = performance.now();
+    // A moving average, so one slow frame doesn't jump the number around.
+    this.frameMs = this.frames === 0 ? now - started : this.frameMs * 0.95 + (now - started) * 0.05;
+    this.frames += 1;
+    if (drawThumbnails) this.clearUndrawnThumbnails();
+    for (const listener of this.listeners) listener(this.lastResult);
     if (this.fpsWindowStart === 0) this.fpsWindowStart = now;
     this.fpsWindowFrames += 1;
     if (now - this.fpsWindowStart >= 1000) {
@@ -106,6 +155,34 @@ export class Engine {
       this.fpsWindowStart = now;
       this.fpsWindowFrames = 0;
     }
+  }
+
+  private readonly thumbnailSink = {
+    wants: (blockId: string) => this.thumbnails.has(blockId),
+    draw: (blockId: string, image: EngineDrawable) => {
+      const canvas = this.thumbnails.get(blockId);
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx) return;
+      // A p5.Image keeps its picture in `canvas`; a p5.Graphics (the GPU surface) in `elt`.
+      const source = image as unknown as { canvas?: HTMLCanvasElement; elt?: HTMLCanvasElement };
+      ctx.drawImage(
+        (source.elt ?? source.canvas) as HTMLCanvasElement,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      );
+      this.drawn.add(blockId);
+    },
+  };
+
+  /** Blocks that made no image this frame show an empty thumbnail. */
+  private clearUndrawnThumbnails(): void {
+    for (const [id, canvas] of this.thumbnails) {
+      if (!this.drawn.has(id))
+        canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    this.drawn.clear();
   }
 }
 
@@ -130,14 +207,65 @@ function createServices(p: p5, width: number, height: number): FrameServices {
   ) as PixelHelpers;
   const compiled = new Map<string, CompiledFunction>();
   const shaders = new Map<string, p5.Shader>();
-  let gpu: p5.Graphics | null = null;
+  // Shader steps run inside a framebuffer on a WEBGL graphics: filtering a framebuffer reads
+  // its texture directly, where filtering the graphics' canvas copies the canvas every time.
+  // Images go up through one reused `staging` image: p5 keeps a GPU texture for every image
+  // it draws and never frees it, so sending each frame's new image would leak one per frame.
+  let gpu: { g: p5.Graphics; fb: p5.Framebuffer; staging: EngineImage } | null = null;
 
-  const getGpu = (): p5.Graphics => {
+  const getGpu = () => {
     if (!gpu) {
-      gpu = p.createGraphics(width, height, p.WEBGL);
-      gpu.pixelDensity(1);
+      const g = p.createGraphics(width, height, p.WEBGL);
+      g.pixelDensity(1);
+      const fb = g.createFramebuffer({ width, height, density: 1 });
+      gpu = { g, fb, staging: p.createImage(width, height) };
     }
     return gpu;
+  };
+
+  const gpuServices: GpuServices = {
+    upload(image) {
+      let target: ReturnType<typeof getGpu>;
+      try {
+        target = getGpu();
+      } catch {
+        services.shaderAvailable = false; // WebGL failed after all: Pixels from now on
+        return false;
+      }
+      const { g, fb, staging } = target;
+      staging.set(0, 0, image);
+      fb.draw(() => {
+        g.clear();
+        g.image(staging, -width / 2, -height / 2);
+      });
+      return true;
+    },
+    filter(fn, uniforms) {
+      const { g, fb } = getGpu();
+      let shader = shaders.get(fn.source);
+      if (!shader) {
+        shader = buildFilterShaderFromSource(g, fn.source);
+        shaders.set(fn.source, shader);
+      }
+      for (const [name, value] of Object.entries(uniforms)) shader.setUniform(name, value);
+      fb.draw(() => g.filter(shader));
+    },
+    surface() {
+      // Show the framebuffer on the graphics' own canvas, which 2D drawing can use directly.
+      const { g, fb } = getGpu();
+      g.clear();
+      g.image(fb, -width / 2, -height / 2);
+      return g;
+    },
+    download(target) {
+      const { fb } = getGpu();
+      fb.loadPixels();
+      target.loadPixels();
+      (target.pixels as unknown as Uint8ClampedArray).set(
+        fb.pixels as unknown as Uint8ClampedArray,
+      );
+      target.updatePixels();
+    },
   };
 
   const services: FrameServices = {
@@ -158,28 +286,11 @@ function createServices(p: p5, width: number, height: number): FrameServices {
       compiledFn(image, ...args);
     },
     runShader(fn: SourceFunction, image: EngineImage, uniforms: Record<string, number>) {
-      let g: p5.Graphics;
-      try {
-        g = getGpu();
-      } catch {
-        services.shaderAvailable = false; // WebGL failed after all: Pixels from now on
-        return;
-      }
-      let shader = shaders.get(fn.source);
-      if (!shader) {
-        shader = buildFilterShaderFromSource(g, fn.source);
-        shaders.set(fn.source, shader);
-      }
-      g.clear();
-      g.image(image, -width / 2, -height / 2);
-      for (const [name, value] of Object.entries(uniforms)) shader.setUniform(name, value);
-      g.filter(shader);
-      // Bring the result back to the CPU so the next block (or thumbnail) can read it.
-      g.loadPixels();
-      image.loadPixels();
-      (image.pixels as unknown as Uint8ClampedArray).set(g.pixels as unknown as Uint8ClampedArray);
-      image.updatePixels();
+      if (!gpuServices.upload(image)) return;
+      gpuServices.filter(fn, uniforms);
+      gpuServices.download(image);
     },
+    gpu: gpuServices,
   };
   return services;
 }

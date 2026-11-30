@@ -115,6 +115,22 @@ describe('board model', () => {
     expect(refused).toBe(state);
   });
 
+  it('moves a Modifier and rewires the chain in the new order', () => {
+    const state = run(basicState(), { type: 'add', blockType: 'invert' });
+    const moved = run(state, { type: 'move', id: 'invert1', index: 0 });
+    expect(imageChain(moved.graph)).toEqual(
+      ['invert1>pixelate1', 'pixelate1>results', 'webcam1>invert1'].sort(),
+    );
+    expect(valueCables(moved.graph)).toEqual(valueCables(state.graph)); // values untouched
+    expect(moved.graph.blocks.at(-1)?.id).toBe('results');
+    expect(validateGraph(moved.graph, registry)).toEqual([]);
+    // Out of range clamps; moving to its own place changes nothing.
+    expect(imageChain(run(moved, { type: 'move', id: 'invert1', index: 9 }).graph)).toEqual(
+      imageChain(state.graph),
+    );
+    expect(run(state, { type: 'move', id: 'webcam1', index: 0 })).toBe(state);
+  });
+
   it('removing the selected block clears the selection', () => {
     const state = run(
       basicState(),

@@ -34,6 +34,9 @@ export interface ValueRange {
 
 export type EngineImage = p5.Image;
 
+/** What Results and thumbnails can draw: a CPU image, or the GPU surface after Shader steps. */
+export type EngineDrawable = p5.Image | p5.Graphics;
+
 /** What the engine gives each block at run time. */
 export interface EngineContext {
   p: p5;
@@ -135,7 +138,7 @@ export interface ModifierDefinition extends BaseDefinition {
 
 export interface ResultsDefinition extends BaseDefinition {
   component: 'results';
-  draw(ctx: EngineContext, image: EngineImage | null): void;
+  draw(ctx: EngineContext, image: EngineDrawable | null): void;
   /** Code template. `hasImage` is false when no image reaches Results. */
   code(hasImage: boolean): CodeLines;
 }

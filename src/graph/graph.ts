@@ -65,7 +65,10 @@ export function canConnect(
   if (out.value.cable !== inp.value.cable) {
     return {
       ok: false,
-      reason: `Can't connect an ${out.value.cable} cable to a ${inp.value.cable} port`,
+      reason:
+        out.value.cable === 'image'
+          ? 'An image cable only connects to an image port'
+          : 'A value cable only connects to a value port',
     };
   }
   if (out.value.signal !== inp.value.signal) {

@@ -20,7 +20,7 @@ One graph, two outputs: a **preview engine** (runs live in the tool) and a **cod
   tests. p5 2.x ships its own types; do not add `@types/p5` (it covers 1.x).
 - Cables: an SVG layer over the columns.
 - Tests: Vitest + Testing Library (`src/**/*.test.ts(x)`), Playwright (`tests/e2e/`, Chromium
-  and WebKit; Firefox is skipped for now).
+  and WebKit; Firefox is skipped for now). Timing tests (`*.speed.ts`) run alone after the rest.
 - Commands: `npm run dev`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e`,
   `npm run ci` (everything CI runs).
 
@@ -126,16 +126,26 @@ graphics/framebuffer) only at kind boundaries, and the generator emits transfer 
 needed. Shaders are built once (engine: per block type and context; sketch: in `setup()`), never
 per frame. Keep 30 fps with mixed chains.
 
+Consecutive Shader steps stay on the GPU: one upload before the first, then only `filter()`
+calls. In the engine (`src/engine/runtime.ts`), the image comes back to the CPU only before a
+Pixels step (or for a second block taking the same image); Results and Shader thumbnails draw
+straight from the GPU surface, because reading pixels back makes the CPU wait for the GPU. The
+engine filters inside a `p5.Framebuffer`, which avoids p5 copying the canvas on every filter. The
+generated sketch writes the upload once per run and `frame = gpu.get()` once at its end.
+
 See `src/shaders/invert.js` for the shape. In a generated sketch the pattern is:
 
 ```js
 gpu = createGraphics(W, H, WEBGL); // in setup()
+gpuFrame = createImage(W, H); // in setup(): one image reused for every upload
 invertShader = gpu.buildFilterShader(invertFilter); // in setup()
 
-gpu.image(frame, -W / 2, -H / 2); // in draw(): frame to the GPU
+gpuFrame.set(0, 0, frame); // in draw(): frame to the GPU, before the first Shader step
+gpu.clear();
+gpu.image(gpuFrame, -W / 2, -H / 2);
 invertShader.setUniform('amount', 1);
-gpu.filter(invertShader);
-frame = gpu.get(); // back to the CPU, only when the next step needs it
+gpu.filter(invertShader); // further Shader steps: setUniform + filter only
+frame = gpu.get(); // back to the CPU, once, after the last Shader step
 ```
 
 ### 3. Generated code rules (copied from SPEC.md, must all hold)
@@ -212,12 +222,23 @@ the Axis ranges follow.
 - **The ES module build expects a global `p5`** (e.g. `MediaElement.get()`). `src/engine/p5.ts`
   defines it. The engine imports p5 only through that file.
 - `MediaElement.get()` is missing from p5's TypeScript types (it exists at runtime).
+- **WebGL keeps one texture per image drawn, forever** (`renderer.textures` is a `Map` keyed by
+  the image). Drawing each frame's new `p5.Image` into a WEBGL graphics leaks one texture per
+  frame. Always upload through one reused image (`gpuFrame.set(0, 0, frame)`), in the engine and
+  in generated code. The consistency test checks the sketch's texture count stays flat.
+- **`img.copy()` doesn't mark the image as changed**, so its GPU texture isn't re-uploaded. Use
+  `img.set(0, 0, source)` (which does) for anything going to the GPU.
+- **Drawing a WebGL canvas into a 2D canvas** is cheap on real GPUs (WebKit + Apple GPU: about
+  0.25 ms) but very slow on software WebGL (SwiftShader in headless Chromium: about 13 ms). Speed
+  tests skip software WebGL.
 
 ## Performance
 
 At least 30 fps at 160×120 with 4 modifiers on a student laptop. Per-frame work (preview,
 thumbnails, value readouts) must not go through React re-renders; the engine draws straight into
-canvases that React only mounts. React state holds the graph, not per-frame values.
+canvases that React only mounts (`Engine.setThumbnail`, `Engine.onFrame`). React state holds the
+graph, not per-frame values. Thumbnails are drawn every other frame. Cables are re-measured each
+animation frame and only rewritten when a port moved (`src/ui/CableLayer.tsx`).
 
 ## Visual design (SPEC: Visual design)
 

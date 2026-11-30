@@ -17,6 +17,17 @@ export async function webGLAvailable(page: Page): Promise<boolean> {
   return (await hook(page, 'return c.engine.shaderAvailable();')) as boolean;
 }
 
+/** The WebGL renderer's name, e.g. "Apple GPU", or a software one like SwiftShader. */
+export async function softwareGL(page: Page): Promise<string | null> {
+  const name = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return '';
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  });
+  return /swiftshader|llvmpipe|softpipe|software/i.test(name) ? name : null;
+}
+
 export const card = (page: Page, id: string) => page.locator(`[data-block="${id}"]`);
 
 export async function addBlock(page: Page, column: string, name: string) {
@@ -31,3 +42,41 @@ export async function generatedCode(page: Page): Promise<string> {
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
   return (await page.getByTestId('code').textContent()) ?? '';
 }
+
+/** Installs a fake camera on p5: createCapture returns an object serving the still image. */
+export const FAKE_CAMERA = `
+window.installFakeCamera = function (pixels, w, h) {
+  p5.prototype.createCapture = function () {
+    var inst = this;
+    var still = null;
+    var options = Array.prototype.find.call(arguments, function (a) { return a && typeof a === 'object'; });
+    return {
+      flipped: Boolean(options && options.flipped),
+      elt: { readyState: 4, videoWidth: w, srcObject: null },
+      size: function () {},
+      hide: function () {},
+      remove: function () {},
+      get: function () {
+        if (!still) {
+          still = inst.createImage(w, h);
+          still.loadPixels();
+          for (var i = 0; i < pixels.length; i++) still.pixels[i] = pixels[i];
+          still.updatePixels();
+        }
+        var copy = still.get();
+        if (this.flipped) {
+          copy.loadPixels();
+          for (var y = 0; y < h; y++) {
+            for (var x = 0; x < w; x++) {
+              var a = (x + y * w) * 4;
+              var b = (w - 1 - x + y * w) * 4;
+              for (var k = 0; k < 4; k++) copy.pixels[a + k] = still.pixels[b + k];
+            }
+          }
+          copy.updatePixels();
+        }
+        return copy;
+      },
+    };
+  };
+};`;

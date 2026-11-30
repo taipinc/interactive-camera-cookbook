@@ -44,7 +44,7 @@ describe('graph model', () => {
       { block: 'webcam1', port: 'image' },
       { block: 'axis1', port: 'in' },
     );
-    expect(check).toEqual({ ok: false, reason: "Can't connect an image cable to a value port" });
+    expect(check).toEqual({ ok: false, reason: 'An image cable only connects to an image port' });
   });
 
   it('refuses an Input value going straight into a Modifier parameter', () => {

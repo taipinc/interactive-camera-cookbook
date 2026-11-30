@@ -22,6 +22,7 @@ export type Action =
   | { type: 'connect'; from: PortRef; to: PortRef }
   | { type: 'disconnect'; to: PortRef }
   | { type: 'setChainFeed'; feedId: string | null }
+  | { type: 'move'; id: string; index: number }
   | { type: 'setWorkingSize'; width: number; height: number };
 
 export function componentOf(registry: Registry, block: BlockInstance): ComponentType | undefined {
@@ -181,6 +182,21 @@ export function createReducer(registry: Registry) {
 
       case 'disconnect':
         return { ...state, graph: disconnect(graph, action.to) };
+
+      case 'move': {
+        // Reorder a Modifier within its column; the image chain follows the new order.
+        const block = findBlock(graph, action.id);
+        if (!block || componentOf(registry, block) !== 'modifier') return state;
+        const mods = blocksOf(graph, registry, 'modifier').filter((b) => b.id !== block.id);
+        const index = Math.max(0, Math.min(mods.length, action.index));
+        mods.splice(index, 0, block);
+        let i = 0;
+        const blocks = graph.blocks.map((b) =>
+          componentOf(registry, b) === 'modifier' ? (mods[i++] as BlockInstance) : b,
+        );
+        const next = rewireChain({ ...graph, blocks }, registry, chainFeed(graph, registry));
+        return { ...state, graph: next };
+      }
 
       case 'setChainFeed':
         return { ...state, graph: rewireChain(graph, registry, action.feedId) };

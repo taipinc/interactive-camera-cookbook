@@ -12,6 +12,8 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: 'on-first-retry',
   },
+  // `*.speed.ts` files are timing tests: they run alone, after everything else.
+  testMatch: '**/*.spec.ts',
   projects: [
     {
       name: 'chromium',
@@ -26,6 +28,13 @@ export default defineConfig({
     // Firefox is skipped for now: Chrome and Safari are the priority.
     // WebKit has no fake camera, so camera tests skip it.
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    {
+      name: 'speed',
+      testMatch: '**/*.speed.ts',
+      dependencies: ['chromium', 'webkit'],
+      fullyParallel: false,
+      use: { ...devices['Desktop Safari'], browserName: 'webkit' },
+    },
   ],
   webServer: {
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,

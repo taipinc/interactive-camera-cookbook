@@ -47,6 +47,7 @@ export function Properties({ graph, registry, selected, engine, dispatch }: Prop
       {def.component === 'axis' && <AxisEditor {...ctx} />}
       {def.component === 'modifier' && <ModifierEditor {...ctx} def={def} />}
       {def.component === 'results' && <ResultsEditor {...ctx} />}
+      {def.component === 'modifier' && <OrderButtons {...ctx} />}
       {def.component !== 'results' && (
         <button
           type="button"
@@ -400,5 +401,33 @@ function ResultsEditor({ graph, registry, dispatch }: EditorProps) {
         </select>
       </div>
     </>
+  );
+}
+
+/** Move a Modifier up or down the chain (the same as dragging its card). */
+function OrderButtons({ graph, registry, block, dispatch }: EditorProps) {
+  const mods = blocksOf(graph, registry, 'modifier');
+  const index = mods.findIndex((m) => m.id === block.id);
+  if (mods.length < 2) return null;
+  return (
+    <div className="field">
+      <span className="field-label">Order in the chain</span>
+      <div className="order-buttons">
+        <button
+          type="button"
+          disabled={index === 0}
+          onClick={() => dispatch({ type: 'move', id: block.id, index: index - 1 })}
+        >
+          Move up
+        </button>
+        <button
+          type="button"
+          disabled={index === mods.length - 1}
+          onClick={() => dispatch({ type: 'move', id: block.id, index: index + 1 })}
+        >
+          Move down
+        </button>
+      </div>
+    </div>
   );
 }
