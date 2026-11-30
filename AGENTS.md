@@ -61,8 +61,7 @@ Each block type is defined **once, in one file**, holding all of:
 - its code template for the generator.
 
 Engine behavior and code template sit side by side so they cannot drift apart. Never put one
-block's engine logic in one place and its codegen in another. Planned layout (later stages may
-refine it):
+block's engine logic in one place and its codegen in another. Layout:
 
 ```
 src/
@@ -74,7 +73,8 @@ src/
                  compile.ts (runs pixel sources), strands.ts + p5.ts (p5 workarounds)
   codegen/       generate.ts (sketch + line owners), names.ts, p5Globals.ts (generated)
   graph/         graph model, JSON schema + version, validation, upgrades
-  recipes/       recipe graphs as JSON
+  recipes/       recipe graphs as JSON, listed in index.ts
+  save/          save service (api.ts), its Cloudflare Worker (worker.ts), codes, app client
   ui/            React board: model.ts (board state + editing rules), columns, properties panel
                  CodePanel.tsx + highlight.ts: the sketch, highlighted with a small built-in
                  tokenizer (no library); line highlighting comes only from `lineOwners`
@@ -231,18 +231,65 @@ either, change both. After a p5 upgrade, regenerate the p5 name list:
 
 ### 5. Edge cases (SPEC: Technical constraints and scope)
 
-Camera denied or missing → clear message + built-in sample image (`src/engine/sample.ts`, a
-scene drawn in code; also used for the add menu's examples). p5 2.4.0 only logs a camera
-failure, so the Webcam block watches the one `getUserMedia` call `createCapture` makes
-(`src/blocks/feeds/webcam.ts`). Feeds report trouble through `problem(state)`; the engine puts
-it in `FrameResult.problems` and the Results node shows it. Video errors are caught on p5's
-`<source>` elements (they never reach the video element). Files over 25 MB (pictures) or 300 MB
-(videos) are refused when chosen. Every edge case has a browser test in `tests/e2e/edges.spec.ts`. Image and Video file feeds keep the file
-only in memory (`src/blocks/feeds/media.ts`); the graph stores its name, and a loaded setup asks
-for the file again. Unplayable or too-large video
-→ clear message. Removing a block removes its cables. Loops are refused. A Modifier with no
-input image passes nothing and shows an empty thumbnail. Window resize updates mouse ranges and
-the Axis ranges follow.
+- **Camera denied or missing:** a clear message, and the built-in sample picture as the Feed
+  (`src/engine/sample.ts`, a scene drawn in code, also used for the add menu's examples).
+  p5 2.4.0 only logs a camera failure, so the Webcam block watches the one `getUserMedia` call
+  `createCapture` makes (`src/blocks/feeds/webcam.ts`).
+- **Feed messages:** Feeds report trouble through `problem(state)`; the engine collects it in
+  `FrameResult.problems`, and the Results node shows it.
+- **Files:** Image and Video file feeds keep the file only in memory
+  (`src/blocks/feeds/media.ts`); the graph stores its name, and a loaded setup asks for the
+  file again. Files over 25 MB (pictures) or 300 MB (videos) are refused when chosen. Video
+  errors are caught on p5's `<source>` elements (they never reach the video element).
+- **Graph rules:** removing a block removes its cables; a parameter whose Axis is removed goes
+  back to its manual value; loops are refused.
+- **No input image:** a Modifier passes nothing and shows an empty thumbnail.
+- **No WebGL:** Shader steps run on Pixels, and the Run on switch says why.
+- **Window resize:** mouse ranges update, and Axis ranges follow.
+
+Every edge case has a browser test in `tests/e2e/edges.spec.ts`.
+
+### 6. Adding a Modifier (checklist)
+
+Most of the work is the effect itself; the generator, the add menu and the definition tests
+pick a new Modifier up on their own. Use an existing Modifier as the model: `threshold` for a
+simple one, `blur` for one with several kinds.
+
+1. **Pixel function:** `src/pixels/<name>.js`, student style (rule 2): one plain
+   `function <name>(img, ...params)` with a one-line comment above it, parameters in the order
+   they are declared. It works in place on `img.pixels`; copy the pixels first
+   (`let original = img.pixels.slice();`) if it reads neighbors.
+2. **Shader:** `src/shaders/<name>.js`, a `function <name>Filter()` p5.strands callback with
+   `let <param id> = uniformFloat();` for each parameter, in the same order. It must give the
+   same picture as the pixel function: sample at pixel centers, clamp at the edges as the pixel
+   function does, and round with `floor(x + 0.5)` on both sides (GLSL's `round` differs at
+   halves).
+3. **Parameter ids:** never a GLSL built-in name (`length`, `distance`, `step`, `mix`…); it
+   breaks the shader. Give it another id and keep the label (Blur's "length" is `trail`).
+4. **Helpers:** a p5 helper not yet listed (like `floor`, `constrain`, `exp`) goes in
+   `PIXEL_HELPERS` and `plainHelpers` in `src/engine/compile.ts`, copied exactly from p5's own
+   formula, and in the ESLint globals for `src/pixels` (`eslint.config.js`). Shader names go in
+   the ESLint globals for `src/shaders`.
+5. **Definition:** `src/blocks/modifiers/<name>.ts` with name, one-line description,
+   parameters (label, range, default, `integer` where needed) and both implementations, or
+   `variants` for several kinds (each lists the parameters it uses). Defaults should visibly
+   do something.
+6. **Register** it in `src/blocks/registry.ts` (menu order follows the registry).
+7. **Tests:**
+   - Add each kind, with parameters away from their defaults, to `kinds` in
+     `tests/e2e/modifiers.spec.ts` (Pixels against Shader). This list is not automatic.
+   - Add it to a case in `tests/e2e/consistency.spec.ts` (engine against sketch), on Pixels
+     and on Shader.
+   - Add a pixel-function behavior test in `src/blocks/modifiers/modifiers.test.ts` if it has
+     a simple checkable property (a flat image stays flat, a known pixel's value…).
+8. **Speed:** keep 4 Modifiers at 160 by 120 above 30 fps on Pixels; check with the frame time
+   shown under the preview.
+9. Run `npm run ci`.
+
+New Feeds and Inputs follow the same idea (one definition file with engine behavior and code
+template side by side, registered, with a consistency case). Inputs that depend on time or keys
+also get a unit test that runs their generated lines against the engine
+(`src/blocks/inputs/inputs.test.ts`).
 
 ## p5.js 2.4.0 quirks (recheck on every p5 upgrade)
 
@@ -324,8 +371,7 @@ student-written modifiers, accounts, file downloads, editing code to change the 
 ## Working agreements
 
 - Build only what the current stage asks for.
-- Every new block needs a definition file, unit tests and a consistency test. Modifiers also need
-  a pixel function, a strands callback, or both.
-- Which v1 Modifiers provide Pixels, Shader or both is decided while building (open question in
-  SPEC.md).
+- Every new block needs a definition file, unit tests and a consistency test. Every v1
+  Modifier provides both Pixels and Shader; keep it that way (checklist in rule 6).
+- Open items and the next steps are in `PLAN.md`, "Next session".
 - Keep `npm run ci` green before calling a stage done.

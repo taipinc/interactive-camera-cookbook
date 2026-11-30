@@ -15,7 +15,10 @@
   },
   "kv_namespaces": [
     // Create it once with `npx wrangler kv namespace create SAVES` and paste its id here.
-    { "binding": "SAVES", "id": "PASTE_THE_KV_NAMESPACE_ID_HERE" },
+    {
+      "binding": "SAVES",
+      "id": "9c4aaa266c424e71b0ee8fe0375ff8e1",
+    },
   ],
   "vars": {
     // How long saves are kept, in seconds: 30 days. Set to 60 to try expiry.

@@ -114,3 +114,55 @@ Done when:
 ### After v1
 
 Candidates for the next stages, in no fixed order: multi-layer Results with blending, AI inputs, camera-derived inputs, feedback, and branching.
+
+## Next session
+
+Stages 0 to 8 are built and v1 is live at
+https://interactive-camera-cookbook.tai-shabtai.workers.dev/ (Cloudflare Worker + KV; see
+README "Deploy"). Open items, roughly in order:
+
+**To check on real devices**
+
+- **Safari camera on iPhone:** before the fix, the camera didn't start after the permission
+  prompt until the camera was switched. The fix (`src/blocks/feeds/webcam.ts`: muted video,
+  and play() is retried while the stream stays paused) is untested on a real iPhone.
+- **Android Chrome:** Play view, touch and camera switch haven't been tried on an Android
+  phone yet (a Stage 7 done-when item).
+- **Real expiry:** confirm KV expiry with `SAVE_TTL_SECONDS: "60"` (README "Deploy"), unless
+  already done.
+- **Firefox:** SPEC.md targets it, but it's untested and its browser tests are switched off
+  (`playwright.config.ts`).
+
+**Saving**
+
+- **Update a save instead of making a new one each time** (Shabtai's request). This
+  changes SPEC.md's "Saves don't change", so agree on the design and update the spec first.
+  One idea: the first save returns a secret edit token, kept in the browser (`localStorage`)
+  with the code. Saving again from that browser overwrites the same code and restarts its 30
+  days. Anyone else's save still makes a new code, and the dialog says which happened.
+- **A note in the Save dialog** that anyone with the link can open the save, and that block
+  names and file names are part of it.
+- **Rate limit:** it is counted per Worker instance (a brake, not a wall). The free KV plan
+  allows 1,000 writes a day; if that is ever hit, use Cloudflare's rate-limiting binding, or
+  the paid plan.
+
+**Content and polish**
+
+- **Final recipes:** the example recipes in `src/recipes/` are placeholders; Shabtai writes the
+  final ones. Each must stay a case in `tests/e2e/consistency.spec.ts`.
+- **Loading a recipe replaces the board** with no confirmation and no undo.
+- **Small things:**
+  - The Keyboard input also reacts while typing in a text field.
+  - Long default names ("oscillator1") wrap on cards.
+  - Extreme Pixels settings (four Gaussian blurs at radius 10) drop below 30 fps in WebKit.
+- **Tooling:**
+  - Wrangler isn't a devDependency (README uses `npx wrangler`); pin it if deploys need to be
+    repeatable.
+  - The video consistency case runs in Chromium only.
+  - The build warns that the app bundle is large (p5.js); code-splitting is optional.
+- **SPEC.md open questions now settled:**
+  - Every Modifier provides both Pixels and Shader.
+  - The code panel sits below the board.
+  - The site is on workers.dev.
+
+  Update SPEC.md to say so.
