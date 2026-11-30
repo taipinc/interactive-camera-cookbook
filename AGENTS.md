@@ -76,6 +76,8 @@ src/
   graph/         graph model, JSON schema + version, validation, upgrades
   recipes/       recipe graphs as JSON
   ui/            React board: model.ts (board state + editing rules), columns, properties panel
+                 CodePanel.tsx + highlight.ts: the sketch, highlighted with a small built-in
+                 tokenizer (no library); line highlighting comes only from `lineOwners`
 ```
 
 ### 2. Shared pixel functions in student-level style

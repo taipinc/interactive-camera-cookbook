@@ -38,7 +38,7 @@ export async function addBlock(page: Page, column: string, name: string) {
 export const panel = (page: Page) => page.getByRole('complementary', { name: 'Properties' });
 
 export async function generatedCode(page: Page): Promise<string> {
-  const toggle = page.getByRole('button', { name: /code/ });
+  const toggle = page.getByRole('button', { name: /^(Show|Hide) code$/ });
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
   return (await page.getByTestId('code').textContent()) ?? '';
 }

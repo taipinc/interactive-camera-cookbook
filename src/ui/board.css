@@ -694,17 +694,136 @@ input[type='number'],
   margin-top: 20px;
   background: var(--card);
   border-radius: var(--radius-card);
-  padding: var(--pad-card);
+  padding: 16px 0 8px;
 }
 
-.code pre {
+.code-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 var(--pad-card) 12px;
+}
+
+.code-title {
   margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-name);
+}
+
+.code-note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.code-error {
+  padding: 0 var(--pad-card) 12px;
+  color: #a3342c;
+}
+
+.code-copy {
+  margin-left: auto;
+  min-width: 7.5em;
+}
+
+/* Syntax colors: quiet, so the block colors (on block names and highlighted lines) stand out. */
+.code-body {
+  --tok-comment: #85827a;
+  --tok-keyword: #2d4f8a;
+  --tok-builtin: #23685a;
+  --tok-number: #95501a;
+  --tok-string: #95501a;
+  margin: 0;
+  max-height: 70vh;
+  overflow: auto;
+  counter-reset: line;
   font:
-    12.5px/1.55 ui-monospace,
+    12.5px/1.6 ui-monospace,
     SFMono-Regular,
     Menlo,
     monospace;
-  overflow-x: auto;
+  tab-size: 2;
+}
+
+.code-line {
+  display: block;
+  padding: 0 var(--pad-card) 0 0;
+  border-left: 3px solid transparent;
+  --tint: transparent;
+  --line: transparent;
+}
+.code-line::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  width: 4ch;
+  margin-right: 2ch;
+  text-align: right;
+  color: #b4b1a9;
+  user-select: none;
+}
+.code-line[data-owners] {
+  cursor: pointer;
+}
+.code-line[data-owners]:hover {
+  background: #f5f4f1;
+}
+.code-line[data-component='feed'] {
+  --tint: var(--feed-tint);
+  --line: var(--feed);
+}
+.code-line[data-component='input'] {
+  --tint: var(--input-tint);
+  --line: var(--input);
+}
+.code-line[data-component='axis'] {
+  --tint: var(--axis-tint);
+  --line: var(--axis);
+}
+.code-line[data-component='modifier'] {
+  --tint: var(--modifier-tint);
+  --line: var(--modifier);
+}
+.code-line[data-component='results'] {
+  --tint: #e2e1dc;
+  --line: var(--results);
+}
+.code-line[data-highlight='true'],
+.code-line[data-highlight='true']:hover {
+  background: var(--tint);
+  border-left-color: var(--line);
+}
+
+.tok-comment {
+  color: var(--tok-comment);
+}
+.tok-keyword {
+  color: var(--tok-keyword);
+}
+.tok-builtin {
+  color: var(--tok-builtin);
+}
+.tok-number {
+  color: var(--tok-number);
+}
+.tok-string {
+  color: var(--tok-string);
+}
+/* A block's name in the code takes its block's color (darkened enough to read). */
+.tok-block {
+  font-weight: var(--weight-name);
+}
+.tok-block[data-component='feed'] {
+  color: color-mix(in srgb, var(--feed) 70%, black);
+}
+.tok-block[data-component='input'] {
+  color: color-mix(in srgb, var(--input) 70%, black);
+}
+.tok-block[data-component='axis'] {
+  color: color-mix(in srgb, var(--axis) 65%, black);
+}
+.tok-block[data-component='modifier'] {
+  color: color-mix(in srgb, var(--modifier) 80%, black);
 }
 
 .visually-hidden {

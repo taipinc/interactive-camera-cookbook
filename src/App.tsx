@@ -7,6 +7,7 @@ import { loadGraph } from './graph/graph.ts';
 import type { Graph } from './graph/types.ts';
 import basic from './recipes/basic.json';
 import { CableLayer } from './ui/CableLayer.tsx';
+import { CodePanel } from './ui/CodePanel.tsx';
 import { Column } from './ui/Column.tsx';
 import { createReducer, type BoardState } from './ui/model.ts';
 import { Properties } from './ui/Properties.tsx';
@@ -41,8 +42,8 @@ export function App() {
   const board = useRef<HTMLDivElement>(null);
   const { graph, selected } = state;
   const results = graph.blocks.find((b) => registry[b.type]?.component === 'results');
-  const code = useMemo(
-    () => (showCode ? generateSketch(graph, registry).code : ''),
+  const sketch = useMemo(
+    () => (showCode ? generateSketch(graph, registry) : null),
     [graph, showCode],
   );
 
@@ -129,10 +130,14 @@ export function App() {
           dispatch={dispatch}
         />
       </main>
-      {showCode && (
-        <section className="code" aria-label="Generated code">
-          <pre data-testid="code">{code}</pre>
-        </section>
+      {sketch && (
+        <CodePanel
+          sketch={sketch}
+          graph={graph}
+          registry={registry}
+          selected={selected}
+          onSelect={select}
+        />
       )}
     </div>
   );
