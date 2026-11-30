@@ -5,6 +5,7 @@ import type { Graph } from '../graph/types.ts';
 import type { EngineDrawable, EngineImage, Registry, SourceFunction } from '../blocks/types.ts';
 import { compileFunction, plainHelpers, type CompiledFunction } from './compile.ts';
 import { buildFilterShaderFromSource } from './strands.ts';
+import { drawSample } from './sample.ts';
 import { Runtime, type FrameResult, type FrameServices, type GpuServices } from './runtime.ts';
 
 export interface EngineOptions {
@@ -199,6 +200,7 @@ export function hasWebGL(): boolean {
 function createServices(p: p5, width: number, height: number): FrameServices {
   const helpers = plainHelpers; // exact copies of p5's helpers, without its argument checks
   const compiled = new Map<string, CompiledFunction>();
+  let sample: EngineImage | null = null;
   const shaders = new Map<string, p5.Shader>();
   // Shader steps run inside a framebuffer on a WEBGL graphics: filtering a framebuffer reads
   // its texture directly, where filtering the graphics' canvas copies the canvas every time.
@@ -267,6 +269,22 @@ function createServices(p: p5, width: number, height: number): FrameServices {
     height,
     shaderAvailable: hasWebGL(),
     createImage: () => p.createImage(width, height),
+    sampleImage() {
+      if (!sample) {
+        // Drawn once at the working size, from the same scene the add menu uses.
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx2d = canvas.getContext('2d') as CanvasRenderingContext2D;
+        drawSample(ctx2d, width, height);
+        const data = ctx2d.getImageData(0, 0, width, height).data;
+        sample = p.createImage(width, height);
+        sample.loadPixels();
+        (sample.pixels as unknown as Uint8ClampedArray).set(data);
+        sample.updatePixels();
+      }
+      return sample;
+    },
     copyInto(source, target) {
       target.copy(source, 0, 0, width, height, 0, 0, width, height);
     },

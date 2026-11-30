@@ -24,6 +24,7 @@ interface VideoFileState {
   url: string | null;
   video: p5.MediaElement | null;
   playing: string;
+  failed: string | null;
 }
 
 function isReady(video: p5.MediaElement): boolean {
@@ -39,7 +40,7 @@ export const videoFile: FeedDefinition<VideoFileState> = {
   inputs: [],
   outputs: [{ id: 'image', cable: 'image' }],
   setup() {
-    return { url: null, video: null, playing: '' };
+    return { url: null, video: null, playing: '', failed: null };
   },
   update(ctx, state, block) {
     const url = mediaFile(block.id)?.url ?? null;
@@ -47,9 +48,20 @@ export const videoFile: FeedDefinition<VideoFileState> = {
       state.video?.remove();
       state.video = null;
       state.playing = '';
+      state.failed = null;
       state.url = url;
       if (url) {
+        const name = mediaFile(block.id)?.name ?? 'this video';
         const video = ctx.p.createVideo(url);
+        // p5 loads the file through <source> elements, whose errors don't reach the video
+        // element's own `error` event: listen on both.
+        const fail = () => {
+          if (state.url !== url) return;
+          state.failed = `This browser can't play ${name}. MP4 videos (H.264) play everywhere.`;
+        };
+        const elt = video.elt as HTMLVideoElement;
+        elt.addEventListener('error', fail);
+        for (const source of elt.querySelectorAll('source')) source.addEventListener('error', fail);
         (video.elt as HTMLVideoElement).muted = true; // muted videos may play on their own
         (video.elt as HTMLVideoElement).playsInline = true;
         video.size(ctx.width, ctx.height);
@@ -58,7 +70,7 @@ export const videoFile: FeedDefinition<VideoFileState> = {
       }
     }
     const video = state.video;
-    if (!video) return null;
+    if (!video || state.failed) return null;
     const { loop, speed } = readVideoSettings(block);
     const wanted = `${loop}:${speed}`;
     if (state.playing !== wanted) {
@@ -72,6 +84,9 @@ export const videoFile: FeedDefinition<VideoFileState> = {
     }
     if (!isReady(video)) return null;
     return (video as unknown as { get(): EngineImage }).get();
+  },
+  problem(state) {
+    return state.failed;
   },
   teardown(state) {
     state.video?.remove();

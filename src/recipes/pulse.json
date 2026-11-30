@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "workingWidth": 160,
+    "workingHeight": 120
+  },
+  "blocks": [
+    {
+      "id": "webcam1",
+      "type": "webcam",
+      "label": "webcam1"
+    },
+    {
+      "id": "osc1",
+      "type": "oscillator",
+      "label": "osc1",
+      "settings": {
+        "wave": "sine",
+        "speed": 0.4
+      }
+    },
+    {
+      "id": "axis1",
+      "type": "axis",
+      "label": "axis1"
+    },
+    {
+      "id": "threshold1",
+      "type": "threshold",
+      "label": "threshold1"
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "label": "results"
+    }
+  ],
+  "cables": [
+    {
+      "from": {
+        "block": "webcam1",
+        "port": "image"
+      },
+      "to": {
+        "block": "threshold1",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "osc1",
+        "port": "value"
+      },
+      "to": {
+        "block": "axis1",
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "block": "axis1",
+        "port": "out"
+      },
+      "to": {
+        "block": "threshold1",
+        "port": "level"
+      }
+    },
+    {
+      "from": {
+        "block": "threshold1",
+        "port": "image"
+      },
+      "to": {
+        "block": "results",
+        "port": "image"
+      }
+    }
+  ]
+}

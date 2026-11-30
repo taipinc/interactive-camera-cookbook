@@ -21,3 +21,7 @@ Screenshot*.png
 
 # Local sample photo (not part of the repo)
 D757-144.jpg
+
+# Built Cloudflare Worker, and Wrangler's local state
+dist-worker/
+.wrangler/

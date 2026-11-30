@@ -1,6 +1,6 @@
 import { useId, useState, useSyncExternalStore, type Dispatch } from 'react';
 import { CURVES, readAxisSettings } from '../blocks/axis/axis.ts';
-import { mediaFile, onMediaChange, setMediaFile } from '../blocks/feeds/media.ts';
+import { mediaFile, onMediaChange, setMediaFile, tooLarge } from '../blocks/feeds/media.ts';
 import { readVideoSettings, SPEEDS } from '../blocks/feeds/videoFile.ts';
 import { keyName, readKeyboardSettings } from '../blocks/inputs/keyboard.ts';
 import { readOscillatorSettings, WAVES } from '../blocks/inputs/oscillator.ts';
@@ -224,6 +224,7 @@ function FilePicker({
 }) {
   const id = useId();
   const file = useSyncExternalStore(onMediaChange, () => mediaFile(block.id));
+  const [refused, setRefused] = useState<string | null>(null);
   const saved = typeof block.settings?.fileName === 'string' ? block.settings.fileName : '';
   return (
     <div className="field">
@@ -235,10 +236,21 @@ function FilePicker({
         onChange={(event) => {
           const chosen = event.target.files?.[0];
           if (!chosen) return;
+          const problem = tooLarge(chosen, accept.startsWith('video') ? 'video' : 'image');
+          setRefused(problem);
+          if (problem) {
+            event.target.value = '';
+            return;
+          }
           setMediaFile(block.id, chosen, chosen.name);
           set('fileName', chosen.name);
         }}
       />
+      {refused && (
+        <p className="field-error" role="alert">
+          {refused}
+        </p>
+      )}
       <p className="properties-note">
         {file
           ? `Showing ${file.name}. The sketch loads a file with this name: add it to your sketch.`

@@ -110,6 +110,7 @@ function makeServices(log: string[]): FrameServices {
     width: 160,
     height: 120,
     createImage: () => ({ name: 'out', ops: [] }) as unknown as EngineImage,
+    sampleImage: () => ({ name: 'sample', ops: [] }) as unknown as EngineImage,
     copyInto: (source, target) => {
       (target as unknown as FakeImage).ops = [...(source as unknown as FakeImage).ops];
     },

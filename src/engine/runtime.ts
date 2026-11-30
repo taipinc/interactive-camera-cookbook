@@ -72,6 +72,8 @@ export interface FrameResult {
   gpuOnly: string | null;
   /** How many times an image moved CPU → GPU and GPU → CPU this frame. */
   transfers: { up: number; down: number };
+  /** Messages from Feeds that can't show what they should, by block. */
+  problems: Map<string, string>;
 }
 
 /** A parameter's value this frame: from its connected Axis, else its manual value or default. */
@@ -173,6 +175,7 @@ export class Runtime {
       images: new Map(),
       gpuOnly: null,
       transfers: { up: 0, down: 0 },
+      problems: new Map(),
     };
 
     for (const block of ofComponent('input')) {
@@ -195,6 +198,8 @@ export class Runtime {
       const { def, state } = this.instances.get(block.id) as Instance;
       if (def.component !== 'feed') continue;
       const image = def.update(ctx, state as never, block);
+      const problem = def.problem?.(state as never);
+      if (problem) result.problems.set(block.id, problem);
       result.images.set(block.id, image);
       if (image) this.thumbnail(ctx, block.id, image);
     }

@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "workingWidth": 160,
+    "workingHeight": 120
+  },
+  "blocks": [
+    {
+      "id": "webcam1",
+      "type": "webcam",
+      "label": "webcam1"
+    },
+    {
+      "id": "mouse1",
+      "type": "mouse",
+      "label": "mouse1"
+    },
+    {
+      "id": "axis1",
+      "type": "axis",
+      "label": "axis1"
+    },
+    {
+      "id": "axis2",
+      "type": "axis",
+      "label": "axis2",
+      "settings": {
+        "invert": true,
+        "smoothing": 0.6
+      }
+    },
+    {
+      "id": "mirror1",
+      "type": "mirror",
+      "label": "mirror1"
+    },
+    {
+      "id": "blur1",
+      "type": "blur",
+      "label": "blur1",
+      "settings": {
+        "variant": "zoom"
+      }
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "label": "results"
+    }
+  ],
+  "cables": [
+    {
+      "from": {
+        "block": "webcam1",
+        "port": "image"
+      },
+      "to": {
+        "block": "mirror1",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "mirror1",
+        "port": "image"
+      },
+      "to": {
+        "block": "blur1",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "blur1",
+        "port": "image"
+      },
+      "to": {
+        "block": "results",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "mouse1",
+        "port": "x"
+      },
+      "to": {
+        "block": "axis1",
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "block": "mouse1",
+        "port": "y"
+      },
+      "to": {
+        "block": "axis2",
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "block": "axis1",
+        "port": "out"
+      },
+      "to": {
+        "block": "mirror1",
+        "port": "position"
+      }
+    },
+    {
+      "from": {
+        "block": "axis2",
+        "port": "out"
+      },
+      "to": {
+        "block": "blur1",
+        "port": "amount"
+      }
+    }
+  ]
+}

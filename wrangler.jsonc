@@ -1,0 +1,24 @@
+// Cloudflare deployment: one Worker serving the app (dist/) and the save service (/api/saves),
+// with saves in Workers KV. See README "Deploy". Run `npm run build` before `npx wrangler deploy`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "interactive-camera-cookbook",
+  "main": "dist-worker/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    // Save links (/s/k7f2q9m) and any other page path get the app's index.html.
+    "not_found_handling": "single-page-application",
+    // The Worker runs first only for the save service; files are served directly.
+    "run_worker_first": ["/api/*"],
+  },
+  "kv_namespaces": [
+    // Create it once with `npx wrangler kv namespace create SAVES` and paste its id here.
+    { "binding": "SAVES", "id": "PASTE_THE_KV_NAMESPACE_ID_HERE" },
+  ],
+  "vars": {
+    // How long saves are kept, in seconds: 30 days. Set to 60 to try expiry.
+    "SAVE_TTL_SECONDS": "2592000",
+  },
+}

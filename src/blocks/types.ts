@@ -45,6 +45,8 @@ export interface EngineContext {
   width: number; // working width
   height: number; // working height
   createImage(): EngineImage;
+  /** The built-in sample picture at working size (shown when a camera can't be used). */
+  sampleImage(): EngineImage;
 }
 
 /**
@@ -83,6 +85,8 @@ export interface FeedDefinition<S = unknown> extends BaseDefinition {
   /** Returns this frame's image at working size, or null when there is none yet. */
   update(ctx: EngineContext, state: S, block: BlockInstance): EngineImage | null;
   teardown?(state: S): void;
+  /** A short message when the feed can't show what it should (camera blocked, bad file). */
+  problem?(state: S): string | null;
   /** Code template. `name` is the block's variable name; draw lines must set `frame`. */
   code(name: string, block: BlockInstance): CodeLines;
 }

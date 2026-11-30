@@ -78,11 +78,11 @@ test('dragging an image cable onto a value port is refused with a hint', async (
   await openApp(page);
   const before = await graph(page);
   await drag(page, port(page, 'webcam1:image', 'out'), port(page, 'pixelate1:size', 'in'));
-  await expect(page.getByRole('status')).toHaveText(
+  await expect(page.locator('.drag-hint')).toHaveText(
     'An image cable only connects to an image port',
   );
   expect(await graph(page)).toEqual(before);
-  await expect(page.getByRole('status')).toHaveCount(0, { timeout: 5_000 }); // the hint fades
+  await expect(page.locator('.drag-hint')).toHaveCount(0, { timeout: 5_000 }); // the hint fades
 });
 
 test('connects by dragging between ports, and lifting a cable off disconnects it', async ({
@@ -95,7 +95,7 @@ test('connects by dragging between ports, and lifting a cable off disconnects it
 
   // An Input can't go straight to a Modifier.
   await drag(page, port(page, 'mouse1:x', 'out'), port(page, 'pixelate1:size', 'in'));
-  await expect(page.getByRole('status')).toHaveText('Input values go through an Axis first');
+  await expect(page.locator('.drag-hint')).toHaveText('Input values go through an Axis first');
 
   // Lift the Axis cable off Pixelate's size and drop it on empty board.
   const board = (await page.locator('.board').boundingBox())!;

@@ -1,6 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import basic from '../../src/recipes/basic.json' with { type: 'json' };
+import pulse from '../../src/recipes/pulse.json' with { type: 'json' };
+import keySwitch from '../../src/recipes/keySwitch.json' with { type: 'json' };
+import twoAxes from '../../src/recipes/twoAxes.json' with { type: 'json' };
+import sliderButton from '../../src/recipes/sliderButton.json' with { type: 'json' };
 import { FAKE_CAMERA, openApp, testPattern, webGLAvailable } from './helpers.ts';
 
 // Consistency test (SPEC: "Consistency check"): the preview engine and the generated sketch
@@ -67,6 +71,9 @@ interface Extras {
   tolerance?: number;
 }
 
+/** Both sides see the same clock (`millis()`), for blocks that change with time. */
+const FIXED_TIME = 'p5.prototype.millis = function () { return 2600; };';
+
 type Block = Record<string, unknown>;
 
 /** Adds an Axis reading `input.port`, with settings. */
@@ -91,7 +98,21 @@ function withBlock(graph: Graph, block: Block) {
 }
 
 const cases: { name: string; graph: Graph; shader: boolean; extras?: Extras }[] = [
-  { name: 'Basic recipe', graph: structuredClone(basic) as Graph, shader: false },
+  // Every recipe (SPEC: "For every recipe, an automated test runs the generated sketch and the
+  // engine…"). Keep this list in step with src/recipes/index.ts.
+  ...(
+    [
+      ['Basic', basic],
+      ['Pulse', pulse],
+      ['Key switch', keySwitch],
+      ['Two axes', twoAxes],
+      ['Slider and button', sliderButton],
+    ] as const
+  ).map(([name, graph]) => ({
+    name: `${name} recipe`,
+    graph: structuredClone(graph) as Graph,
+    shader: false,
+  })),
   {
     name: 'Invert on Pixels, manual amount',
     graph: chain([{ id: 'invert1', type: 'invert', label: 'invert1', params: { amount: 0.7 } }]),
@@ -376,6 +397,7 @@ async function runEngine(
 ) {
   await openApp(page);
   await page.evaluate(FAKE_CAMERA);
+  await page.evaluate(FIXED_TIME);
   await page.evaluate(
     async ({ graph, pixels, w, h, files }) => {
       const c = (window as any).__cookbook;
@@ -413,9 +435,10 @@ async function runEngine(
     )
     .toBe(true);
   await placeMouse(page, '#test-engine canvas', mouse, () =>
+    // The engine's own p5 mouse, so graphs without a Mouse block are placed the same way.
     page.evaluate(() => {
-      const m = (window as any).__cookbook.testEngine.lastFrame()?.inputValues.get('mouse1');
-      return m ? [m.x, m.y] : [];
+      const p = (window as any).__cookbook.testEngine.instance;
+      return [p.mouseX, p.mouseY];
     }),
   );
   for (const key of keys) await page.keyboard.down(key);
@@ -427,11 +450,10 @@ async function runEngine(
   const result = await page.evaluate((graph) => {
     const engine = (window as any).__cookbook.testEngine;
     const last = graph.cables.find((c: any) => c.to.block === 'results')!.from.block;
-    const frame = engine.lastFrame();
     const img = engine.readImage(last); // brings a GPU-only image back to the CPU
     img.loadPixels();
-    const m = frame.inputValues.get('mouse1');
-    return { pixels: Array.from(img.pixels as Uint8ClampedArray), mouse: [m.x, m.y] };
+    const p = engine.instance;
+    return { pixels: Array.from(img.pixels as Uint8ClampedArray), mouse: [p.mouseX, p.mouseY] };
   }, graph);
   for (const key of keys) await page.keyboard.up(key);
   return result;
@@ -455,7 +477,7 @@ async function runSketch(
         'text/html',
         `<!DOCTYPE html><html><head><meta charset="utf-8" />
          <script src="p5.min.js"></script><script src="fake.js"></script>
-         <script>installFakeCamera(${JSON.stringify(pixels)}, ${W}, ${H});</script>
+         <script>installFakeCamera(${JSON.stringify(pixels)}, ${W}, ${H}); ${FIXED_TIME}</script>
          </head><body><script src="sketch.js"></script></body></html>`,
       ],
       '/p5.min.js': ['text/javascript', P5_MIN],

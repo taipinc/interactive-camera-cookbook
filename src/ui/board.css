@@ -1031,3 +1031,233 @@ input[type='number'],
 .column:has(.add-menu) {
   z-index: 6;
 }
+
+/* Messages from Feeds (camera blocked, file can't be opened), under the preview. */
+.results-problems:empty {
+  display: none;
+}
+.results-problem {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  background: var(--feed-tint);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+/* Recipes menu (top bar) */
+.recipes {
+  position: relative;
+}
+.topbar-actions .recipes-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 300px;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  background: var(--card);
+  border-radius: var(--radius-small);
+  box-shadow: 0 0 0 1.5px var(--text);
+}
+.topbar-actions .recipes-menu button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  border-radius: var(--radius-small);
+  padding: 9px 12px;
+  font-size: var(--text-md);
+}
+.topbar-actions .recipes-menu button:hover,
+.topbar-actions .recipes-menu button:focus-visible {
+  background: var(--bg);
+}
+
+.topbar-actions .play-button {
+  background: var(--text);
+  color: var(--card);
+  font-weight: var(--weight-name);
+}
+
+/* Play view: only the picture, as large as the screen allows, on black. */
+body.playing {
+  overflow: hidden;
+  background: #000;
+}
+.app[data-play] {
+  padding: 0;
+}
+.results[data-play] {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 0;
+  background: #000;
+  color: #fff;
+}
+.results[data-play] .preview {
+  width: min(100vw, calc(100dvh * 4 / 3));
+  justify-content: center;
+}
+.results[data-play] .preview canvas {
+  border-radius: 0;
+  /* Touch acts as the mouse: dragging on the picture must not scroll or zoom the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Sliders and buttons float over the bottom of the picture. */
+.results[data-play] .preview .preview-control {
+  position: relative;
+  z-index: 1;
+  margin: -64px 8px 16px;
+}
+.results[data-play] .results-problems {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  color: var(--text);
+}
+.play-bar {
+  position: absolute;
+  z-index: 2;
+  top: max(12px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.play-bar button {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: var(--text-sm);
+  background: rgb(255 255 255 / 0.85);
+  color: #111;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* On phones the browser puts its own close button at the top: Play buttons go to the bottom. */
+@media (pointer: coarse) {
+  .play-bar {
+    top: auto;
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .results[data-play] .results-problems {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 52px);
+  }
+}
+
+/* A message across the top: opening a save, or why it couldn't be opened. */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-small);
+  background: var(--card);
+  font-size: var(--text-sm);
+}
+.notice p {
+  margin: 0;
+  flex: 1;
+}
+.notice-error {
+  background: var(--input-tint);
+}
+.notice button {
+  border: 0;
+  background: none;
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 2px 6px;
+}
+.app[data-play] .notice {
+  position: fixed;
+  z-index: 120;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 520px);
+}
+
+/* Save dialog */
+.save-dialog {
+  border: 0;
+  border-radius: var(--radius-card);
+  padding: var(--pad-card);
+  width: min(92vw, 560px);
+  color: var(--text);
+}
+.save-dialog::backdrop {
+  background: rgb(29 29 27 / 0.35);
+}
+.save-dialog h2 {
+  margin: 0 0 16px;
+  font-size: var(--text-md);
+  font-weight: var(--weight-name);
+}
+.save-result {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.qr {
+  width: 180px;
+  height: 180px;
+  display: block;
+}
+.save-details p {
+  margin: 0 0 10px;
+}
+.save-code-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.save-code {
+  font:
+    600 2rem/1.1 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  letter-spacing: 0.08em;
+}
+.save-link a {
+  color: var(--text);
+  word-break: break-all;
+}
+.save-details button,
+.save-close {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 16px;
+  background: var(--bg);
+  font-size: var(--text-sm);
+  margin-bottom: 12px;
+}
+.save-dialog form {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+@media (max-width: 520px) {
+  .save-result {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}

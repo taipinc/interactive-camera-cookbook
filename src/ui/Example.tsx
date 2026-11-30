@@ -5,7 +5,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { allImplementations, type BlockDefinition } from '../blocks/types.ts';
 import { compileFunction, plainHelpers } from '../engine/compile.ts';
-import { sampleImageData, SAMPLE_HEIGHT, SAMPLE_WIDTH } from './sample.ts';
+import { sampleImageData, SAMPLE_HEIGHT, SAMPLE_WIDTH } from '../engine/sample.ts';
 
 const compiled = new Map<string, (...args: unknown[]) => void>();
 

@@ -6,6 +6,17 @@ export interface MediaFile {
   name: string;
 }
 
+/** The largest files a feed accepts: bigger ones would use too much memory. */
+export const MAX_BYTES = { image: 25 * 1024 * 1024, video: 300 * 1024 * 1024 };
+
+/** A message when a file is too large to use, else null. */
+export function tooLarge(file: { size: number }, kind: 'image' | 'video'): string | null {
+  const max = MAX_BYTES[kind];
+  if (file.size <= max) return null;
+  const mb = (bytes: number) => Math.round(bytes / (1024 * 1024));
+  return `This file is ${mb(file.size)} MB. ${kind === 'image' ? 'Pictures' : 'Videos'} can be up to ${mb(max)} MB: try a smaller or shorter one.`;
+}
+
 const files = new Map<string, MediaFile>();
 const listeners = new Set<() => void>();
 

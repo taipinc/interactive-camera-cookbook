@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "workingWidth": 160,
+    "workingHeight": 120
+  },
+  "blocks": [
+    {
+      "id": "webcam1",
+      "type": "webcam",
+      "label": "webcam1"
+    },
+    {
+      "id": "keys1",
+      "type": "keyboard",
+      "label": "keys1",
+      "settings": {
+        "key": "a"
+      }
+    },
+    {
+      "id": "axis1",
+      "type": "axis",
+      "label": "axis1",
+      "settings": {
+        "press": "toggle"
+      }
+    },
+    {
+      "id": "posterize1",
+      "type": "posterize",
+      "label": "posterize1"
+    },
+    {
+      "id": "invert1",
+      "type": "invert",
+      "label": "invert1"
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "label": "results"
+    }
+  ],
+  "cables": [
+    {
+      "from": {
+        "block": "webcam1",
+        "port": "image"
+      },
+      "to": {
+        "block": "posterize1",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "posterize1",
+        "port": "image"
+      },
+      "to": {
+        "block": "invert1",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "keys1",
+        "port": "pressed"
+      },
+      "to": {
+        "block": "axis1",
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "block": "axis1",
+        "port": "out"
+      },
+      "to": {
+        "block": "invert1",
+        "port": "amount"
+      }
+    },
+    {
+      "from": {
+        "block": "invert1",
+        "port": "image"
+      },
+      "to": {
+        "block": "results",
+        "port": "image"
+      }
+    }
+  ]
+}

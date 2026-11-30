@@ -231,8 +231,13 @@ either, change both. After a p5 upgrade, regenerate the p5 name list:
 
 ### 5. Edge cases (SPEC: Technical constraints and scope)
 
-Camera denied or missing → clear message + built-in sample image (`src/ui/sample.ts`, a scene
-drawn in code; also used for the add menu's examples). Image and Video file feeds keep the file
+Camera denied or missing → clear message + built-in sample image (`src/engine/sample.ts`, a
+scene drawn in code; also used for the add menu's examples). p5 2.4.0 only logs a camera
+failure, so the Webcam block watches the one `getUserMedia` call `createCapture` makes
+(`src/blocks/feeds/webcam.ts`). Feeds report trouble through `problem(state)`; the engine puts
+it in `FrameResult.problems` and the Results node shows it. Video errors are caught on p5's
+`<source>` elements (they never reach the video element). Files over 25 MB (pictures) or 300 MB
+(videos) are refused when chosen. Every edge case has a browser test in `tests/e2e/edges.spec.ts`. Image and Video file feeds keep the file
 only in memory (`src/blocks/feeds/media.ts`); the graph stores its name, and a loaded setup asks
 for the file again. Unplayable or too-large video
 → clear message. Removing a block removes its cables. Loops are refused. A Modifier with no
@@ -268,6 +273,29 @@ the Axis ranges follow.
 - **Drawing a WebGL canvas into a 2D canvas** is cheap on real GPUs (WebKit + Apple GPU: about
   0.25 ms) but very slow on software WebGL (SwiftShader in headless Chromium: about 13 ms). Speed
   tests skip software WebGL.
+
+## Recipes and Play view
+
+Recipes are graph JSON in `src/recipes/`, listed in `src/recipes/index.ts` (Basic first: it
+loads on open). Each recipe is also a case in the consistency test (keep that list in step);
+both sides there get the same fixed `millis()`, for time-based blocks. Play view (`?play`, the
+Play button, and phones by default) keeps the same engine and only unmounts the board, so
+nothing restarts. On laptops it also asks for real full screen; leaving full screen leaves Play
+view. Touch acts as the mouse through p5's pointer events; the canvas has `touch-action: none`
+there. "Switch camera" sets the chain Feed's camera (back: not mirrored).
+
+## Saving (SPEC: Saving and sharing)
+
+`src/save/api.ts` is the whole save service (`POST /api/saves`, `GET /api/saves/<code>`), as a
+plain `Request → Response` handler with a small key-value interface. It runs as a Cloudflare
+Worker with KV in production (`src/save/worker.ts`, built separately into `dist-worker/` by
+`vite.worker.config.ts`, because it validates saves with the app's own `loadGraph` and block
+definitions, which use `?raw` imports), and inside Vite's dev and preview servers with an
+in-memory store (`scripts/save-dev-server.ts`). So browser tests exercise the built Worker.
+Codes are in `src/save/codes.ts`; the app opens `/s/<code>` on load (`src/App.tsx`). Expiry
+is KV's `expirationTtl` (`SAVE_TTL_SECONDS`, 60 at least); the in-memory store honours it too,
+and `src/save/api.test.ts` checks it with a moving clock. Error messages are sentences for
+students and come from the service; the dialog shows them as they are.
 
 ## Performance
 

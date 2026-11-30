@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "workingWidth": 160,
+    "workingHeight": 120
+  },
+  "blocks": [
+    {
+      "id": "webcam1",
+      "type": "webcam",
+      "label": "webcam1"
+    },
+    {
+      "id": "slider1",
+      "type": "slider",
+      "label": "slider1"
+    },
+    {
+      "id": "button1",
+      "type": "button",
+      "label": "button1"
+    },
+    {
+      "id": "axis1",
+      "type": "axis",
+      "label": "axis1"
+    },
+    {
+      "id": "axis2",
+      "type": "axis",
+      "label": "axis2"
+    },
+    {
+      "id": "pixelate1",
+      "type": "pixelate",
+      "label": "pixelate1"
+    },
+    {
+      "id": "invert1",
+      "type": "invert",
+      "label": "invert1"
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "label": "results"
+    }
+  ],
+  "cables": [
+    {
+      "from": {
+        "block": "webcam1",
+        "port": "image"
+      },
+      "to": {
+        "block": "pixelate1",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "pixelate1",
+        "port": "image"
+      },
+      "to": {
+        "block": "invert1",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "invert1",
+        "port": "image"
+      },
+      "to": {
+        "block": "results",
+        "port": "image"
+      }
+    },
+    {
+      "from": {
+        "block": "slider1",
+        "port": "value"
+      },
+      "to": {
+        "block": "axis1",
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "block": "axis1",
+        "port": "out"
+      },
+      "to": {
+        "block": "pixelate1",
+        "port": "size"
+      }
+    },
+    {
+      "from": {
+        "block": "button1",
+        "port": "pressed"
+      },
+      "to": {
+        "block": "axis2",
+        "port": "in"
+      }
+    },
+    {
+      "from": {
+        "block": "axis2",
+        "port": "out"
+      },
+      "to": {
+        "block": "invert1",
+        "port": "amount"
+      }
+    }
+  ]
+}
